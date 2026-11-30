@@ -158,8 +158,9 @@ export function SitesPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
+        eyebrow="接入与协议探测"
         title="站点管理"
         description="接入 new-api 与 Sub2API 站点"
         actions={
@@ -170,8 +171,8 @@ export function SitesPage() {
         }
       />
 
-      <section className="rounded-lg bg-card p-4 sm:p-5">
-        <h2 className="text-sm font-medium">接入新站点</h2>
+      <section className="apple-card p-6 sm:p-8">
+        <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">接入新站点</h2>
         <p className="mt-1 text-xs text-muted-foreground">填写域名并选择站点类型；点击「探测」可自动识别</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">快速填入</span>
@@ -190,21 +191,21 @@ export function SitesPage() {
         <form className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1.4fr_0.9fr_auto]" onSubmit={onAdd}>
           <div className="space-y-1">
             <Label htmlFor="site-id" className="text-xs">站点 ID（唯一，创建后勿改）</Label>
-            <Input id="site-id" value={newId} onChange={(e) => setNewId(e.target.value)} className="h-8 font-data text-xs" placeholder="gorouter" />
+            <Input id="site-id" value={newId} onChange={(e) => setNewId(e.target.value)} className="font-data text-xs" placeholder="gorouter" />
           </div>
           <div className="space-y-1">
             <Label htmlFor="site-label" className="text-xs">显示名称</Label>
-            <Input id="site-label" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} className="h-8 text-xs" placeholder="GoRouter" />
+            <Input id="site-label" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} className="text-xs" placeholder="GoRouter" />
           </div>
           <div className="space-y-1">
             <Label htmlFor="site-domain" className="text-xs">域名（协议可省略）</Label>
-            <Input id="site-domain" value={newDomain} onChange={(e) => setNewDomain(e.target.value)} className="h-8 font-data text-xs" placeholder="api.example.com" />
+            <Input id="site-domain" value={newDomain} onChange={(e) => setNewDomain(e.target.value)} className="font-data text-xs" placeholder="api.example.com" />
           </div>
           <div className="flex items-end gap-2">
             <div className="space-y-1">
               <Label htmlFor="site-type" className="text-xs">站点类型</Label>
               <Select value={newType} onValueChange={(value) => setNewType(value as NonNullable<NewapiSite["type"]>)}>
-                <SelectTrigger id="site-type" className="h-8 w-28"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="site-type" className="w-32"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="newapi">new-api</SelectItem><SelectItem value="sub2api">Sub2API</SelectItem><SelectItem value="chatflows">ChatflowsAI</SelectItem></SelectContent>
               </Select>
             </div>
@@ -221,7 +222,7 @@ export function SitesPage() {
           </div>
         </form>
         {probeResult ? (
-          <div className="animate-in fade-in slide-in-from-top-1 mt-3 rounded-md border p-3 text-xs duration-300">
+          <div className="apple-proof-tile animate-in fade-in slide-in-from-top-1 mt-4 p-4 text-xs duration-300">
             <p className="font-medium">
               <Globe className="mr-1 inline size-3.5" aria-hidden="true" />
               {probeResult.system_name} <span className="text-muted-foreground">v{probeResult.version}</span>
@@ -244,7 +245,7 @@ export function SitesPage() {
       {sites.length === 0 && !sitesQ.isLoading ? (
         <EmptyState message="还没有接入站点，用上面的表单添加" />
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2">
           {sites.map((site, i) => (
             <SiteCard key={site.id} site={site} count={counts?.[site.id] ?? 0} index={i} onDelete={() => void onDelete(site)} />
           ))}
@@ -261,7 +262,7 @@ export function SitesPage() {
           </SheetHeader>
           <div className="mt-4 space-y-4 text-sm">
             {sitesQ.data?.collect_key_ready === false ? (
-              <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
+              <p className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3.5 text-xs text-destructive">
                 服务器未启用采集功能（缺少 COLLECT_KEY 环境变量）——在服务器 .env 里加一行 COLLECT_KEY=任意随机字符串后重启服务。
               </p>
             ) : null}
@@ -279,7 +280,7 @@ export function SitesPage() {
                   readOnly
                   value={bookmarklet}
                   rows={7}
-                  className="w-full resize-none rounded-md border bg-muted/40 p-2 font-data text-[11px] leading-relaxed"
+                  className="w-full resize-none rounded-2xl border border-border bg-panel p-3.5 font-data text-[11px] leading-relaxed text-foreground"
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <Button size="sm" onClick={() => void copyBookmarklet()}>
@@ -307,7 +308,7 @@ function SiteCard({ site, count, index, onDelete }: { site: NewapiSite; count: n
 
   return (
     <section
-      className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both rounded-lg bg-card p-4 duration-300"
+      className="apple-card animate-in fade-in slide-in-from-bottom-2 fill-mode-both p-6 duration-300"
       style={{ animationDelay: `${index * 60}ms` }}
     >
       <div className="flex items-start justify-between gap-3">
@@ -315,10 +316,10 @@ function SiteCard({ site, count, index, onDelete }: { site: NewapiSite; count: n
           <div className="flex items-center gap-2">
             <span className={siteDotClass(site.id)} aria-hidden="true" />
             <StatusDot site={site} />
-            <h3 className="truncate text-sm font-medium">{site.label}</h3>
+            <h3 className="font-display truncate text-[17px] font-semibold tracking-[-0.003em]">{site.label}</h3>
             <span className="font-data shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{site.id}</span>
           </div>
-          <a href={site.domain.startsWith("http") ? site.domain : `https://${site.domain}`} target="_blank" rel="noreferrer" className="font-data mt-1 block truncate text-xs text-muted-foreground hover:text-foreground hover:underline">
+          <a href={site.domain.startsWith("http") ? site.domain : `https://${site.domain}`} target="_blank" rel="noreferrer" className="font-data mt-1 block truncate text-xs text-link hover:underline">
             {site.domain}
           </a>
         </div>

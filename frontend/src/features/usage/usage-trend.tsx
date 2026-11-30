@@ -30,9 +30,9 @@ export function UsageTrend({ days, loading, title = "余额与消耗趋势" }: {
 
   const chartConfig = useMemo<ChartConfig>(
     () => ({
-      balance: { label: "总余额", theme: { light: "oklch(0.68 0.15 245)", dark: "oklch(0.74 0.13 245)" } },
-      spend: { label: "每日消耗", theme: { light: "oklch(0.7 0.11 160)", dark: "oklch(0.73 0.1 160)" } },
-      gain: { label: "签到收益", theme: { light: "oklch(0.76 0.12 80)", dark: "oklch(0.8 0.13 80)" } },
+      balance: { label: "总余额", theme: { light: "#0071e3", dark: "#2997ff" } },
+      spend: { label: "每日消耗", theme: { light: "#008a38", dark: "#00d959" } },
+      gain: { label: "签到收益", theme: { light: "#c93400", dark: "#ff9f0a" } },
     }),
     [],
   );

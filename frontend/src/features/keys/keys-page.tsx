@@ -185,8 +185,9 @@ export function KeysPage() {
   const totalKeys = accounts.filter((a) => a.success).reduce((n, a) => n + a.keys.length, 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
+        eyebrow="凭证与访问控制"
         title="API 密钥"
         description={`${refs.length} 个账号 · ${totalKeys} 个密钥`}
         actions={
@@ -197,7 +198,7 @@ export function KeysPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2">
+      <div className="apple-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <Checkbox
             checked={accounts.length > 0 && selected.size === accounts.length}
@@ -231,22 +232,22 @@ export function KeysPage() {
       ) : refs.length === 0 ? (
         <EmptyState message="还没有账号——先去「账号管理」添加" />
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-4">
           {refs.map((entry, i) => {
             const data = byRef.get(entry.ref);
             const failed = data && !data.success;
             return (
               <section
                 key={entry.ref}
-                className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both overflow-hidden rounded-lg bg-card duration-300"
+                className="apple-card animate-in fade-in slide-in-from-bottom-1 fill-mode-both overflow-hidden duration-300"
                 style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-6 py-4">
                   <label className="flex min-w-0 items-center gap-2">
                     <Checkbox checked={selected.has(entry.ref)} onCheckedChange={(c) => toggleRef(entry.ref, c === true)} aria-label={`选择 ${entry.name}`} />
                     <span className={siteDotClass(entry.providerId)} aria-hidden="true" />
-                    <span className="truncate text-sm font-medium">{entry.name}</span>
-                    <span className="font-data shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{entry.ref}</span>
+                    <span className="font-display truncate text-[17px] font-semibold tracking-[-0.003em]">{entry.name}</span>
+                    <span className="font-data shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">{entry.ref}</span>
                     {data?.success ? <Badge variant="secondary" className="text-[11px]">{data.keys.length} 个密钥{data.cached ? " · 缓存" : ""}</Badge> : null}
                     {failed ? <Badge variant="destructive" className="text-[11px]">加载失败</Badge> : null}
                   </label>
@@ -300,7 +301,7 @@ export function KeysPage() {
                               <div className="flex items-center justify-end gap-2">
                                 <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
                                   <div
-                                    className={cn("h-full rounded-full transition-all duration-500", key.remain_quota / Math.max(0.01, key.used_quota + key.remain_quota) < 0.15 ? "bg-checkin-failed" : "bg-foreground/60")}
+                                    className={cn("h-full rounded-full transition-all duration-500", key.remain_quota / Math.max(0.01, key.used_quota + key.remain_quota) < 0.15 ? "bg-checkin-failed" : "bg-[#0071e3]")}
                                     style={{ width: `${Math.max(2, (key.remain_quota / Math.max(0.01, key.used_quota + key.remain_quota)) * 100)}%` }}
                                   />
                                 </div>
@@ -347,19 +348,19 @@ export function KeysPage() {
                 )}
 
                 {creating === entry.ref ? (
-                  <div className="space-y-3 border-t bg-muted/20 px-4 py-3">
+                  <div className="space-y-3 border-t border-border/70 bg-panel px-6 py-5">
                     <div className="grid gap-3 sm:grid-cols-4">
                       <div className="space-y-1">
                         <Label className="text-xs">名称</Label>
-                        <Input value={newName} onChange={(e) => setNewName(e.target.value)} className="h-8 text-xs" placeholder="my-key" />
+                        <Input value={newName} onChange={(e) => setNewName(e.target.value)} className="text-xs" placeholder="my-key" />
                       </div>
                       <div className="space-y-1">
                         <Label className="text-xs">额度（$，留空=无限）</Label>
-                        <Input value={newQuota} onChange={(e) => setNewQuota(e.target.value)} className="h-8 text-xs" placeholder="无限" inputMode="decimal" />
+                        <Input value={newQuota} onChange={(e) => setNewQuota(e.target.value)} className="text-xs" placeholder="无限" inputMode="decimal" />
                       </div>
                       <div className="space-y-1">
                         <Label className="text-xs">有效天数（留空=永不）</Label>
-                        <Input value={newDays} onChange={(e) => setNewDays(e.target.value)} className="h-8 text-xs" placeholder="永不" inputMode="numeric" />
+                        <Input value={newDays} onChange={(e) => setNewDays(e.target.value)} className="text-xs" placeholder="永不" inputMode="numeric" />
                       </div>
                       <div className="flex items-end gap-2">
                         <Button size="sm" onClick={() => void createKey()}>

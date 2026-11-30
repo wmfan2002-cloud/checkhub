@@ -67,7 +67,7 @@ const TableRow = React.forwardRef<
   <tr
     ref={ref}
     className={cn(
-      "border-b transition-colors hover:bg-[color-mix(in_oklab,var(--secondary)_45%,var(--background))] data-[state=selected]:bg-secondary",
+      "border-b border-border/70 transition-colors hover:bg-secondary/40 data-[state=selected]:bg-secondary/65",
       className
     )}
     {...props}
@@ -82,7 +82,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-9 px-2 text-left align-middle text-xs font-normal text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[1px]",
+      "h-10 px-3 text-left align-middle text-xs font-semibold tracking-[0.008em] text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[1px]",
       className
     )}
     {...props}
@@ -97,7 +97,7 @@ const TableCell = React.forwardRef<
   <td
     ref={ref}
     className={cn(
-      "px-2 py-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[1px]",
+      "px-3 py-3 align-middle text-[13px] [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[1px]",
       className
     )}
     {...props}
@@ -111,7 +111,7 @@ const TableActionHead = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <TableHead
     ref={ref}
-    className={cn("sticky right-0 z-20 w-12 min-w-12 bg-background px-2", className)}
+    className={cn("sticky right-0 z-20 w-12 min-w-12 bg-card px-2", className)}
     {...props}
   />
 ))
@@ -124,7 +124,7 @@ const TableActionCell = React.forwardRef<
   <TableCell
     ref={ref}
     className={cn(
-      "sticky right-0 z-10 w-12 min-w-12 bg-background px-2 transition-colors group-hover:bg-[color-mix(in_oklab,var(--secondary)_45%,var(--background))] group-data-[state=selected]:bg-secondary",
+      "sticky right-0 z-10 w-12 min-w-12 bg-card px-2 transition-colors group-hover:bg-secondary/40 group-data-[state=selected]:bg-secondary/65",
       className
     )}
     {...props}

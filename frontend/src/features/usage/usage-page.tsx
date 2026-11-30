@@ -21,12 +21,12 @@ import { errorMessage } from "@/features/checkin/checkin-format";
 
 /** 站点色相与 index.css 的 --site-0..5 对齐（图表 fill 需要字面量颜色，吃不到 CSS class） */
 const PROVIDER_PALETTE = [
-  "oklch(0.68 0.14 235)",
-  "oklch(0.68 0.16 285)",
-  "oklch(0.68 0.16 320)",
-  "oklch(0.7 0.12 195)",
-  "oklch(0.68 0.15 265)",
-  "oklch(0.7 0.17 350)",
+  { light: "#0071e3", dark: "#2997ff" },
+  { light: "#8944ab", dark: "#bf5af2" },
+  { light: "#d30f45", dark: "#ff375f" },
+  { light: "#0071a4", dark: "#64d2ff" },
+  { light: "#3634a3", dark: "#5e5ce6" },
+  { light: "#c93400", dark: "#ff9f0a" },
 ];
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? "--" : `$${v.toFixed(2)}`);
@@ -78,7 +78,7 @@ export function UsagePage() {
     stats?.providers.forEach((p, i) => {
       config[p.provider] = {
         label: p.provider,
-        theme: { light: PROVIDER_PALETTE[i % PROVIDER_PALETTE.length]!, dark: PROVIDER_PALETTE[i % PROVIDER_PALETTE.length]! },
+        theme: PROVIDER_PALETTE[i % PROVIDER_PALETTE.length]!,
       };
     });
     return config;
@@ -97,8 +97,9 @@ export function UsagePage() {
   if (historyQ.isError) return <ErrorState message={errorMessage(historyQ.error, "用量历史加载失败")} onRetry={() => void historyQ.refetch()} />;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
+        eyebrow="量化趋势与健康度"
         title="用量分析"
         description="余额、消耗、签到收益与账号健康度"
         actions={
@@ -114,7 +115,7 @@ export function UsagePage() {
         }
       />
 
-      <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {historyQ.isLoading ? (
           <>
             <KpiSkeleton /><KpiSkeleton /><KpiSkeleton /><KpiSkeleton />
@@ -152,11 +153,11 @@ export function UsagePage() {
         )}
       </section>
 
-      <div className="grid items-stretch gap-2 xl:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
+      <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(300px,1fr)]">
         <UsageTrend days={visibleDays} loading={historyQ.isLoading} />
-        <section className="rounded-lg bg-card p-4 sm:p-5">
-          <h2 className="text-sm font-medium">站点余额占比</h2>
-          <div className="mt-4">
+        <section className="apple-card p-6 sm:p-8">
+          <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">站点余额占比</h2>
+          <div className="mt-5">
             {stats && stats.providers.length > 0 ? (
               <ChartContainer config={pieConfig} className="mx-auto aspect-square max-h-[220px]">
                 <PieChart>
@@ -186,11 +187,11 @@ export function UsagePage() {
         </section>
       </div>
 
-      <div className="grid items-start gap-2 xl:grid-cols-2">
-        <section className="rounded-lg bg-card p-4 sm:p-5">
-          <h2 className="text-sm font-medium">余额耗尽预测</h2>
-          <p className="mt-1 text-xs text-muted-foreground">按近 7 日日均消耗推算；余额低于 $10 或已耗尽的账号需要处理</p>
-          <div className="mt-3">
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <section className="apple-card p-6 sm:p-8">
+          <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">余额耗尽预测</h2>
+          <p className="mt-1.5 text-xs text-muted-foreground">按近 7 日日均消耗推算；余额低于 $10 或已耗尽的账号需要处理</p>
+          <div className="mt-4">
             {stats && stats.accounts.length > 0 ? (
               <Table>
                 <TableHeader>
@@ -231,10 +232,10 @@ export function UsagePage() {
           </div>
         </section>
 
-        <section className="rounded-lg bg-card p-4 sm:p-5">
-          <h2 className="text-sm font-medium">Top 消耗账号</h2>
-          <p className="mt-1 text-xs text-muted-foreground">窗口期（{period} 天）内累计消耗排行</p>
-          <div className="mt-3 space-y-2">
+        <section className="apple-card p-6 sm:p-8">
+          <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">Top 消耗账号</h2>
+          <p className="mt-1.5 text-xs text-muted-foreground">窗口期（{period} 天）内累计消耗排行</p>
+          <div className="mt-4 space-y-3">
             {stats?.accounts.slice(0, 6).map((a, i) => {
               const max = stats.accounts[0]?.spend || 1;
               return (
@@ -246,9 +247,9 @@ export function UsagePage() {
                     </span>
                     <span className="font-data shrink-0 tabular-nums">{money(a.spend)}</span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary">
                     <div
-                      className="h-full rounded-full bg-foreground/70 transition-all duration-500"
+                      className="h-full rounded-full bg-[#0071e3] transition-all duration-500"
                       style={{ width: `${Math.max(4, (a.spend / max) * 100)}%` }}
                     />
                   </div>
@@ -260,10 +261,10 @@ export function UsagePage() {
         </section>
       </div>
 
-      <section className="rounded-lg bg-card p-4 sm:p-5">
-        <h2 className="text-sm font-medium">签到热力图</h2>
-        <p className="mt-1 text-xs text-muted-foreground">根据额度变化推算（后端未持久化签到历史，quota 较前一日增加即视为当日签到成功）</p>
-        <div className="mt-3 overflow-x-auto">
+      <section className="apple-card p-6 sm:p-8">
+        <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">签到热力图</h2>
+        <p className="mt-1.5 text-xs text-muted-foreground">根据额度变化推算（后端未持久化签到历史，quota 较前一日增加即视为当日签到成功）</p>
+        <div className="mt-4 overflow-x-auto">
           {historyQ.isLoading ? (
             <Skeleton className="h-40 w-full" />
           ) : stats && stats.accounts.length > 0 ? (
@@ -282,9 +283,9 @@ export function UsagePage() {
         </div>
       </section>
 
-      <section className="rounded-lg bg-card p-4 sm:p-5">
-        <h2 className="text-sm font-medium">账号健康度</h2>
-        <div className="mt-3 flex flex-wrap gap-1.5">
+      <section className="apple-card p-6 sm:p-8">
+        <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">账号健康度</h2>
+        <div className="mt-4 flex flex-wrap gap-2">
           {stats?.accounts.map((a, i) => {
             const level = healthLevel(a);
             return (

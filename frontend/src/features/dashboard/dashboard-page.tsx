@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Cell, Pie, PieChart } from "recharts";
 import { Link } from "react-router-dom";
-import { CalendarCheck, Coins, Flame, Wallet } from "lucide-react";
+import { CalendarCheck, ChevronRight, Coins, Flame, Wallet } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -10,7 +10,6 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { ErrorState, LoadingState } from "@/shared/components/data-state";
 import { KpiCard } from "@/shared/components/kpi-card";
 import { KpiSkeleton } from "@/shared/components/skeleton";
-import { PageHeader } from "@/shared/components/page-header";
 import { siteDotClass } from "@/shared/lib/site-color";
 import { cn } from "@/shared/lib/cn";
 import { apiGet } from "@/shared/api/client";
@@ -23,12 +22,12 @@ import { StatusChip } from "@/features/checkin/checkin-card";
 import { isCheckedStatus, errorMessage } from "@/features/checkin/checkin-format";
 
 const PROVIDER_PALETTE = [
-  "oklch(0.68 0.14 235)",
-  "oklch(0.68 0.16 285)",
-  "oklch(0.68 0.16 320)",
-  "oklch(0.7 0.12 195)",
-  "oklch(0.68 0.15 265)",
-  "oklch(0.7 0.17 350)",
+  { light: "#0071e3", dark: "#2997ff" },
+  { light: "#8944ab", dark: "#bf5af2" },
+  { light: "#d30f45", dark: "#ff375f" },
+  { light: "#0071a4", dark: "#64d2ff" },
+  { light: "#3634a3", dark: "#5e5ce6" },
+  { light: "#c93400", dark: "#ff9f0a" },
 ];
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? "--" : `$${v.toFixed(2)}`);
@@ -56,8 +55,8 @@ export function DashboardPage() {
   const pieConfig = useMemo<ChartConfig>(() => {
     const config: ChartConfig = {};
     stats?.providers.forEach((p, i) => {
-      const color = PROVIDER_PALETTE[i % PROVIDER_PALETTE.length]!;
-      config[p.provider] = { label: p.provider, theme: { light: color, dark: color } };
+      const pair = PROVIDER_PALETTE[i % PROVIDER_PALETTE.length]!;
+      config[p.provider] = { label: p.provider, theme: pair };
     });
     return config;
   }, [stats]);
@@ -67,29 +66,75 @@ export function DashboardPage() {
   if (historyQ.isError) return <ErrorState message={errorMessage(historyQ.error, "用量数据加载失败")} onRetry={() => void historyQ.refetch()} />;
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="总览" description="跨站点的余额、消耗与签到状态聚合" />
+    <div className="space-y-6">
+      {/* Sculptural Hero Stage */}
+      <section className="apple-card relative overflow-hidden p-7 sm:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-4 top-1/2 hidden -translate-y-1/2 select-none font-display text-[160px] font-bold leading-none tracking-[-0.04em] text-foreground/[0.035] dark:text-[#2997ff]/[0.06] md:block"
+        >
+          API
+        </div>
 
-      <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {historyQ.isLoading ? (
-          <>
-            <KpiSkeleton /><KpiSkeleton /><KpiSkeleton /><KpiSkeleton />
-          </>
-        ) : (
-          <>
-        <KpiCard label="总余额" value={money(totalBalance)} sub="全部站点合计" icon={Coins} iconClass="text-site-0" href="/accounts" delay={0} />
-        <KpiCard label="今日消耗" value={money(todaySpend)} sub="相对当日首次快照" icon={Flame} iconClass="text-site-1" href="/usage" delay={60} />
-        <KpiCard label="今日签到" value={chipAccounts.length > 0 ? `${signedCount} / ${chipAccounts.length}` : "--"} sub="已签到 / 总数" icon={CalendarCheck} iconClass="text-checkin-done" href="/checkin" delay={120} />
-        <KpiCard label="账号 / 站点" value={`${stats?.accounts.length ?? 0} / ${stats?.providers.length ?? 0}`} sub="覆盖的站点与账号" icon={Wallet} iconClass="text-site-3" href="/sites" delay={180} />
-          </>
-        )}
+        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <p className="font-display text-[13px] font-semibold tracking-[0.011em] text-muted-foreground">
+              多站点资产总览
+            </p>
+            <h1 className="font-display apple-performance-text mt-2 text-[44px] font-semibold leading-[1.04] tracking-[-0.015em] tabular-nums sm:text-[60px]">
+              {historyQ.isLoading ? "--" : money(totalBalance)}
+            </h1>
+            <p className="font-display mt-3 text-[17px] font-medium leading-[1.4] text-muted-foreground sm:text-[19px]">
+              聚合全部站点的实时余额与签到状态。今日消耗{" "}
+              <span className="font-semibold text-foreground tabular-nums">{money(todaySpend)}</span>，
+              {chipAccounts.length > 0 ? (
+                <>
+                  已完成{" "}
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {signedCount} / {chipAccounts.length}
+                  </span>{" "}
+                  个账号签到。
+                </>
+              ) : (
+                "前往签到中心即可一键执行今日签到。"
+              )}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <Button size="lg" asChild>
+              <Link to="/checkin">立即签到</Link>
+            </Button>
+            <Button variant="link" asChild className="text-[15px] font-normal">
+              <Link to="/accounts" className="inline-flex items-center gap-0.5">
+                管理账号
+                <ChevronRight className="size-4" />
+              </Link>
+            </Button>
+          </div>
+        </div>
+
+        <div className="relative z-10 mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {historyQ.isLoading ? (
+            <>
+              <KpiSkeleton /><KpiSkeleton /><KpiSkeleton /><KpiSkeleton />
+            </>
+          ) : (
+            <>
+              <KpiCard variant="tile" label="总余额" value={money(totalBalance)} sub="全部站点合计" icon={Coins} iconClass="text-site-0" href="/accounts" delay={0} />
+              <KpiCard variant="tile" label="今日消耗" value={money(todaySpend)} sub="相对当日首次快照" icon={Flame} iconClass="text-site-1" href="/usage" delay={60} />
+              <KpiCard variant="tile" label="今日签到" value={chipAccounts.length > 0 ? `${signedCount} / ${chipAccounts.length}` : "--"} sub="已签到 / 总数" icon={CalendarCheck} iconClass="text-checkin-done" href="/checkin" delay={120} />
+              <KpiCard variant="tile" label="账号 / 站点" value={`${stats?.accounts.length ?? 0} / ${stats?.providers.length ?? 0}`} sub="覆盖的站点与账号" icon={Wallet} iconClass="text-site-3" href="/sites" delay={180} />
+            </>
+          )}
+        </div>
       </section>
 
-      <div className="grid items-stretch gap-2 xl:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
+      <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(300px,1fr)]">
         <UsageTrend days={stats ? stats.days.slice(-30) : []} loading={historyQ.isLoading} title="近 30 日趋势" />
-        <section className="rounded-lg bg-card p-4 sm:p-5">
-          <h2 className="text-sm font-medium">站点余额分布</h2>
-          <div className="mt-4">
+        <section className="apple-card p-6 sm:p-8">
+          <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">站点余额分布</h2>
+          <div className="mt-5">
             {stats && stats.providers.length > 0 ? (
               <>
                 <ChartContainer config={pieConfig} className="mx-auto aspect-square max-h-[200px]">
@@ -105,9 +150,9 @@ export function DashboardPage() {
                 <div className="mt-3 space-y-1.5">
                   {stats.providers.map((p) => (
                     <div key={p.provider} className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5">
+                      <span className="flex items-center gap-2 text-muted-foreground">
                         <span className={siteDotClass(p.provider)} aria-hidden="true" />
-                        {p.provider}
+                        <span className="font-medium text-foreground">{p.provider}</span>
                       </span>
                       <span className="font-data tabular-nums">{money(p.balance)}</span>
                     </div>
@@ -121,15 +166,18 @@ export function DashboardPage() {
         </section>
       </div>
 
-      <div className="grid items-start gap-2 xl:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
-        <section className="rounded-lg bg-card p-4 sm:p-5">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(300px,1fr)]">
+        <section className="apple-card p-6 sm:p-8">
           <div className="flex min-h-8 items-center justify-between gap-3">
-            <h2 className="text-sm font-medium">签到状态速览</h2>
-            <Button variant="secondary" size="sm" asChild>
-              <Link to="/checkin">签到中心</Link>
+            <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">签到状态速览</h2>
+            <Button variant="link" size="sm" asChild className="text-[13px]">
+              <Link to="/checkin" className="inline-flex items-center gap-0.5">
+                签到中心
+                <ChevronRight className="size-3.5" />
+              </Link>
             </Button>
           </div>
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <div className="mt-4 flex flex-wrap gap-2">
             {chipAccounts.length > 0 ? (
               chipAccounts.map((a, i) => (
                 <span key={`${a.provider}-${a.name}-${a.status}`} className="animate-in fade-in zoom-in-95 duration-300 fill-mode-both" style={{ animationDelay: `${i * 35}ms` }}>
@@ -142,14 +190,17 @@ export function DashboardPage() {
           </div>
         </section>
 
-        <section className="rounded-lg bg-card p-4 sm:p-5">
+        <section className="apple-card p-6 sm:p-8">
           <div className="flex min-h-8 items-center justify-between gap-3">
-            <h2 className="text-sm font-medium">余额告警</h2>
-            <Button variant="secondary" size="sm" asChild>
-              <Link to="/usage">用量分析</Link>
+            <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">余额告警</h2>
+            <Button variant="link" size="sm" asChild className="text-[13px]">
+              <Link to="/usage" className="inline-flex items-center gap-0.5">
+                用量分析
+                <ChevronRight className="size-3.5" />
+              </Link>
             </Button>
           </div>
-          <div className="mt-3 flex flex-col gap-1.5">
+          <div className="mt-4 flex flex-col gap-2">
             {attention.length > 0 ? (
               attention.map((a) => {
                 const level = healthLevel(a);
@@ -172,15 +223,18 @@ export function DashboardPage() {
         </section>
       </div>
 
-      <section className="rounded-lg bg-card p-4 sm:p-5">
+      <section className="apple-card p-6 sm:p-8">
         <div className="flex min-h-8 items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">账号余额明细</h2>
-          <Button variant="secondary" size="sm" asChild>
-            <Link to="/accounts">账号管理</Link>
+          <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">账号余额明细</h2>
+          <Button variant="link" size="sm" asChild className="text-[13px]">
+            <Link to="/accounts" className="inline-flex items-center gap-0.5">
+              账号管理
+              <ChevronRight className="size-3.5" />
+            </Link>
           </Button>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">来自每日快照的最新数据，无需手动查询</p>
-        <div className="mt-3">
+        <p className="mt-1.5 text-xs text-muted-foreground">来自每日快照的最新数据，无需手动查询</p>
+        <div className="mt-4">
           {stats && stats.accounts.length > 0 ? (
             <Table>
               <TableHeader>
@@ -229,20 +283,23 @@ export function DashboardPage() {
         </div>
       </section>
 
-      <section className="rounded-lg bg-card p-4 sm:p-5">
+      <section className="apple-card p-6 sm:p-8">
         <div className="flex min-h-8 items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">最近签到日志</h2>
-          <Button variant="secondary" size="sm" asChild>
-            <Link to="/checkin">签到中心</Link>
+          <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">最近签到日志</h2>
+          <Button variant="link" size="sm" asChild className="text-[13px]">
+            <Link to="/checkin" className="inline-flex items-center gap-0.5">
+              签到中心
+              <ChevronRight className="size-3.5" />
+            </Link>
           </Button>
         </div>
-        <div className="mt-3 grid gap-2 xl:grid-cols-2">
+        <div className="mt-4 grid gap-4 xl:grid-cols-2">
           {[
             { label: "AgentRouter", logs: loginStatusQ.data?.status.logs ?? [], tone: "text-site-1" },
             { label: "Cookie 账号", logs: cookieStatusQ.data?.status.logs ?? [], tone: "text-site-0" },
           ].map((src) => (
-            <div key={src.label} className="max-h-44 space-y-0.5 overflow-y-auto rounded-md bg-muted/40 p-2">
-              <p className={cn("sticky top-0 bg-muted/80 px-1 py-0.5 text-[11px] font-medium", src.tone)}>{src.label}</p>
+            <div key={src.label} className="apple-proof-tile max-h-48 space-y-1 overflow-y-auto p-4">
+              <p className={cn("sticky top-0 bg-tile/95 pb-1.5 text-xs font-semibold backdrop-blur-xs", src.tone)}>{src.label}</p>
               {src.logs.length > 0 ? (
                 src.logs.slice(-8).reverse().map((l, i) => (
                   <p key={`${src.label}-${l.time}-${i}`} className="animate-in fade-in px-1 font-data text-[11px] text-muted-foreground duration-200" style={{ animationDelay: `${i * 30}ms` }}>

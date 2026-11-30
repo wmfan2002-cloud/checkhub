@@ -4,101 +4,134 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ────────────────────────────────────────────────────────────────────────────
-   设计 token
-   架构移植自 grok2api v3.1.5 的 src/index.css：oklch 色彩空间、UI 部分走
-   neutral 灰阶（chroma = 0）、:root / .dark 双主题、@theme inline 映射。
-
-   在其之上扩展了本项目的业务语义色。手法沿用 grok2api 的 --quota-product-N：
-   界面本身保持灰阶克制，只把颜色让给需要靠颜色区分的数据。
+   Apple — Hardware as Theater (Dual Light & Dark Design System)
+   亮色模式：#f5f5f7 零售画布 + #ffffff 28px 圆角无阴影卡片 + #1d1d1f 炭黑正文
+   暗色模式：#000000 剧场纯黑 + #1d1d1f 章节炭灰 + #161617 近黑面板 + #f5f5f7 柔白标题
+   交互主色：#0071e3 Action Blue（胶囊主按钮与焦点描边），链接亮/暗分别为 #0066cc / #2997ff
    ──────────────────────────────────────────────────────────────────────────── */
 
 :root {
-  --radius: 0.5rem;
-  --background: oklch(0.995 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(0.975 0.002 90);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.12 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.965 0.002 90);
-  --secondary-foreground: oklch(0.2 0 0);
-  --muted: oklch(0.965 0.002 90);
-  --muted-foreground: oklch(0.55 0 0);
-  --accent: oklch(0.95 0.003 90);
-  --accent-foreground: oklch(0.16 0 0);
-  --destructive: oklch(0.58 0.22 27);
-  --border: oklch(0.91 0 0);
-  --input: oklch(0.9 0 0);
-  --ring: var(--border);
-  --sidebar: oklch(0.995 0 0);
-  --sidebar-foreground: oklch(0.18 0 0);
-  --sidebar-primary: oklch(0.12 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.96 0 0);
-  --sidebar-accent-foreground: oklch(0.14 0 0);
-  --sidebar-border: oklch(0.93 0 0);
+  --radius: 1.75rem; /* 28px Apple signature card radius */
 
-  /* 签到三态。色相锁定 155/80/25，站点色一律避开这三个，避免语义混淆 */
-  --checkin-done: oklch(0.6 0.15 155);
-  --checkin-pending: oklch(0.7 0.15 80);
-  --checkin-failed: oklch(0.58 0.19 25);
+  /* checkHub Light Studio Kinetic Surface */
+  --background: #f4f5f9;
+  --foreground: #111318;
+  --card: rgba(255, 255, 255, 0.86);
+  --card-foreground: #111318;
+  --panel: rgba(248, 249, 253, 0.9);
+  --tile: rgba(243, 244, 249, 0.88);
+  --popover: rgba(255, 255, 255, 0.96);
+  --popover-foreground: #111318;
 
-  /* 余额告警 */
-  --balance-low: oklch(0.65 0.18 45);
+  /* Kinetic Electric Blue / Indigo Accent */
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-active: #1e40af;
+  --primary-foreground: #ffffff;
+  --link: #2563eb;
 
-  /* 站点标识色。色相 235/285/320/195/265/350，与上面的语义色相互不干扰 */
-  --site-0: oklch(0.62 0.15 235);
-  --site-1: oklch(0.6 0.16 285);
-  --site-2: oklch(0.62 0.16 320);
-  --site-3: oklch(0.62 0.13 195);
-  --site-4: oklch(0.6 0.15 265);
-  --site-5: oklch(0.62 0.17 350);
+  /* Neutrals */
+  --secondary: rgba(232, 234, 243, 0.88);
+  --secondary-foreground: #111318;
+  --muted: #e6e8f0;
+  --muted-foreground: #5f6574;
+  --accent: rgba(223, 227, 240, 0.95);
+  --accent-foreground: #111318;
+  --destructive: #e11d48;
+  --border: rgba(17, 19, 24, 0.09);
+  --input: rgba(17, 19, 24, 0.12);
+  --ring: #3b82f6;
+
+  /* Light Navigation Glass */
+  --nav-glass: rgba(255, 255, 255, 0.78);
+  --nav-edge: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 0 0 1px rgba(17, 19, 24, 0.08), 0 12px 32px -12px rgba(17, 24, 39, 0.12);
+  --paddle-bg: #e8e8ed;
+  --paddle-hover: #dcdce2;
+  --paddle-fg: #111318;
+
+  /* Sidebar / Drawer compatibility */
+  --sidebar: #fafafc;
+  --sidebar-foreground: #1d1d1f;
+  --sidebar-primary: #0071e3;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8e8ed;
+  --sidebar-accent-foreground: #1d1d1f;
+  --sidebar-border: #d2d2d7;
+
+  /* Semantic business tokens (high contrast on light surfaces) */
+  --checkin-done: #008a38;
+  --checkin-pending: #b25000;
+  --checkin-failed: #d70015;
+  --balance-low: #c93400;
+
+  /* Site identity hues */
+  --site-0: #0071e3;
+  --site-1: #8944ab;
+  --site-2: #d30f45;
+  --site-3: #0071a4;
+  --site-4: #3634a3;
+  --site-5: #c93400;
 }
 
 .dark {
-  /* 暗夜模式：深蓝灰，刻意避开纯黑 —— 纯黑在 OLED 上发灰、在 LCD 上发闷，
-     且与任何元素都无法形成边界。0.15 亮度 + 极低蓝相既"黑"又透气。 */
-  --background: oklch(0.15 0.005 250);
-  --foreground: oklch(0.96 0 0);
-  --card: oklch(0.19 0.005 250);
-  --card-foreground: oklch(0.96 0 0);
-  --popover: oklch(0.185 0.005 250);
-  --popover-foreground: oklch(0.96 0 0);
-  --primary: oklch(0.97 0 0);
-  --primary-foreground: oklch(0.14 0 0);
-  --secondary: oklch(0.23 0.004 250);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.23 0.004 250);
-  --muted-foreground: oklch(0.66 0 0);
-  --accent: oklch(0.26 0.004 250);
-  --accent-foreground: oklch(0.97 0 0);
-  --destructive: oklch(0.65 0.2 28);
-  --border: oklch(0.29 0.005 250);
-  --input: oklch(0.32 0.005 250);
-  --ring: var(--border);
-  --sidebar: oklch(0.17 0.005 250);
-  --sidebar-foreground: oklch(0.93 0 0);
-  --sidebar-primary: oklch(0.97 0 0);
-  --sidebar-primary-foreground: oklch(0.14 0 0);
-  --sidebar-accent: oklch(0.24 0.004 250);
-  --sidebar-accent-foreground: oklch(0.97 0 0);
-  --sidebar-border: oklch(0.27 0.005 250);
+  /* checkHub Dark MotionSites Obsidian Stage */
+  --background: #07080c;
+  --foreground: #f3f4f8;
+  --card: rgba(20, 22, 29, 0.78);
+  --card-foreground: #f3f4f8;
+  --panel: rgba(14, 16, 22, 0.86);
+  --tile: rgba(10, 12, 17, 0.82);
+  --popover: rgba(20, 22, 30, 0.96);
+  --popover-foreground: #f3f4f8;
 
-  /* 深色底下提亮度，与 grok2api 的 light→dark 调整规律一致 */
-  --checkin-done: oklch(0.72 0.13 155);
-  --checkin-pending: oklch(0.8 0.13 80);
-  --checkin-failed: oklch(0.7 0.16 25);
+  /* Action Blue & Luminous Blue */
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-active: #2563eb;
+  --primary-foreground: #ffffff;
+  --link: #60a5fa;
 
-  --balance-low: oklch(0.75 0.15 45);
+  /* Neutrals */
+  --secondary: rgba(34, 37, 48, 0.86);
+  --secondary-foreground: #f3f4f8;
+  --muted: rgba(34, 37, 48, 0.75);
+  --muted-foreground: #9499ad;
+  --accent: rgba(48, 52, 68, 0.9);
+  --accent-foreground: #ffffff;
+  --destructive: #fb7185;
+  --border: rgba(255, 255, 255, 0.09);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #60a5fa;
 
-  --site-0: oklch(0.74 0.12 235);
-  --site-1: oklch(0.72 0.13 285);
-  --site-2: oklch(0.74 0.13 320);
-  --site-3: oklch(0.74 0.11 195);
-  --site-4: oklch(0.72 0.12 265);
-  --site-5: oklch(0.74 0.14 350);
+  /* Local Dark Glass */
+  --nav-glass: rgba(14, 16, 22, 0.72);
+  --nav-edge: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 40px -16px rgba(0, 0, 0, 0.7);
+  --paddle-bg: rgba(36, 38, 46, 0.82);
+  --paddle-hover: rgba(50, 54, 66, 0.9);
+  --paddle-fg: rgba(255, 255, 255, 0.92);
+
+  /* Sidebar / Drawer compatibility */
+  --sidebar: #161617;
+  --sidebar-foreground: #f5f5f7;
+  --sidebar-primary: #0071e3;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(66, 66, 69, 0.72);
+  --sidebar-accent-foreground: #f5f5f7;
+  --sidebar-border: #333336;
+
+  /* Semantic business tokens (luminous on dark surfaces) */
+  --checkin-done: #00d959;
+  --checkin-pending: #ff9f0a;
+  --checkin-failed: #ff453a;
+  --balance-low: #ff9f0a;
+
+  /* Site identity hues */
+  --site-0: #2997ff;
+  --site-1: #bf5af2;
+  --site-2: #ff375f;
+  --site-3: #64d2ff;
+  --site-4: #5e5ce6;
+  --site-5: #ff9f0a;
 }
 
 @theme inline {
@@ -106,10 +139,13 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-panel: var(--panel);
+  --color-tile: var(--tile);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--link);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -140,9 +176,10 @@
   --color-site-4: var(--site-4);
   --color-site-5: var(--site-5);
 
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
+  --radius-sm: 0.75rem;
+  --radius-md: 1.125rem;
+  --radius-lg: 1.75rem;
+  --radius-xl: 1.875rem;
 }
 
 * {
@@ -188,10 +225,17 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 14px;
-  letter-spacing: 0;
+  font-family: "SF Pro Text", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  letter-spacing: -0.016em;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 /* ── 宽屏自适应：整体等比放大 ──────────────────────────────────────────────
@@ -211,18 +255,144 @@ body {
 }
 
 /* 密钥 / token / 账号 ID 这类数据内容用等宽：能对齐、能防 0/O 与 l/1 混淆。
-   仅限数据本身，UI 文本一律走 Inter。 */
+   仅限数据本身，UI 文本一律走 SF Pro / Inter。 */
 .font-data {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   font-variant-ligatures: none;
 }
 
+/* MotionSites-inspired Architectural Dot Grid */
+.motion-dot-grid {
+  background-image: radial-gradient(rgba(17, 19, 24, 0.11) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 15%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 15%, #000 35%, transparent 100%);
+}
+
+.dark .motion-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.11) 1px, transparent 1px);
+}
+
+/* Living Aurora Drift Keyframes */
+@keyframes orb-drift-a {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(50px, 32px, 0) scale(1.08); }
+}
+@keyframes orb-drift-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-44px, 42px, 0) scale(1.1); }
+}
+@keyframes orb-drift-c {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(36px, -28px, 0) scale(1.06); }
+}
+
+.motion-orb-a { animation: orb-drift-a 18s ease-in-out infinite; }
+.motion-orb-b { animation: orb-drift-b 22s ease-in-out infinite; }
+.motion-orb-c { animation: orb-drift-c 26s ease-in-out infinite; }
+
+/* MotionSites Shimmer Sweep */
+@keyframes motion-shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+.animate-shimmer {
+  animation: motion-shimmer 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* MotionSites Exact Iridescent Gradient-Mask Border Ring */
+.motion-plasma-ring {
+  position: relative;
+  isolation: isolate;
+}
+.motion-plasma-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: radial-gradient(80.17% 109.2% at 44.373% 35.1526%, #d0b2ff 0%, #ffeed8 42.83%, #e8400d 88.38%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.72;
+  transition: opacity 0.25s ease;
+}
+.motion-plasma-ring:hover::before {
+  opacity: 1;
+}
+
+/* Floating Kinetic Glass Navigation Surface */
+.apple-glass {
+  background: var(--nav-glass);
+  backdrop-filter: saturate(1.8) blur(20px);
+  -webkit-backdrop-filter: saturate(1.8) blur(20px);
+  box-shadow: var(--nav-edge);
+}
+
+/* Kinetic Glass & Machined Top-Bevel Surface Cards */
+.apple-card {
+  background: var(--card);
+  border-radius: 28px;
+  backdrop-filter: saturate(1.4) blur(16px);
+  -webkit-backdrop-filter: saturate(1.4) blur(16px);
+  border: 1px solid rgba(17, 19, 24, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 12px 34px -18px rgba(15, 23, 42, 0.12);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.3s ease, background-color 0.25s ease;
+}
+
+.dark .apple-card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 20px 50px -24px rgba(0, 0, 0, 0.75);
+}
+
+.apple-proof-tile {
+  background: var(--tile);
+  border-radius: 24px;
+  border: 1px solid rgba(17, 19, 24, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.3s ease, background-color 0.25s ease;
+}
+
+.dark .apple-proof-tile {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Kinetic Iridescent Performance Text */
+@keyframes performance-sweep {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.apple-performance-text {
+  background-image: linear-gradient(95deg, #111318 0%, #4f46e5 32%, #0ea5e9 58%, #e8400d 82%, #111318 100%);
+  background-size: 260% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: performance-sweep 4.2s ease-out 1 forwards;
+}
+
+.dark .apple-performance-text {
+  background-image: linear-gradient(95deg, #ffffff 0%, #d0b2ff 30%, #ffeed8 54%, #60a5fa 78%, #ffffff 100%);
+}
+
 ::selection {
-  background: color-mix(in oklab, var(--primary) 24%, transparent);
+  background: rgba(0, 113, 227, 0.24);
 }
 
 :focus-visible {
-  outline-color: var(--ring);
+  outline: 2px solid #0071e3;
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

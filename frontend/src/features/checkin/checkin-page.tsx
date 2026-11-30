@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Loader2, Play, RefreshCw, Square, Terminal } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Copy, Loader2, Play, RefreshCw, Sparkles, Square, Terminal } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/components/data-state";
-import { PageHeader } from "@/shared/components/page-header";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ErrorState, LoadingState } from "@/shared/components/data-state";
+import { KpiCard } from "@/shared/components/kpi-card";
+import { cn } from "@/shared/lib/cn";
 import { siteDotClass } from "@/shared/lib/site-color";
 import { isFreeggSite, siteCheckinPage } from "@/features/sites/site-protocol";
 import type { CheckinAccountStatus, CheckinResult, NewapiSite, SiteAccount } from "@/types";
@@ -37,7 +38,7 @@ import {
   syncSiteCheckin,
   updateCheckinSettings,
 } from "@/features/checkin/checkin-api";
-import { AutoCheckinRow, CheckinCard, StatusChip } from "@/features/checkin/checkin-card";
+import { AnimatedNumber, AutoCheckinRow, CheckinCard, CollapsibleLogs, StatusChip } from "@/features/checkin/checkin-card";
 import { errorMessage, finishedSummary, hasRunHistory, isCheckedStatus, runningSummary } from "@/features/checkin/checkin-format";
 
 type Filter = "all" | "signed" | "unsigned";
@@ -183,67 +184,219 @@ export function CheckinPage() {
     if (!state?.running) return null;
     return (
       <div className="space-y-1.5">
-        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-          <div className="h-full rounded-full bg-checkin-pending transition-all duration-500" style={{ width: `${state.total > 0 ? (state.done / state.total) * 100 : 0}%` }} />
+        <div className="h-2 overflow-hidden rounded-full bg-secondary">
+          <div className="h-full rounded-full bg-gradient-to-r from-[#3b82f6] via-[#a855f7] to-[#38bdf8] transition-all duration-500" style={{ width: `${state.total > 0 ? (state.done / state.total) * 100 : 0}%` }} />
         </div>
-        <p className="text-xs text-muted-foreground">{state.done} / {state.total}</p>
-      </div>
-    );
-  }
-
-  function logBlock(entries: { time: string; message: string }[] | undefined) {
-    if (!entries || entries.length === 0) return null;
-    return (
-      <div className="max-h-28 space-y-0.5 overflow-y-auto rounded-md bg-muted/40 p-2">
-        {entries.slice(-8).reverse().map((l, i) => (
-          <p key={`${l.time}-${i}`} className="animate-in fade-in font-data text-[11px] text-muted-foreground duration-200" style={{ animationDelay: `${i * 30}ms` }}>
-            <span className="mr-1.5 opacity-60">{l.time}</span>
-            {l.message}
-          </p>
-        ))}
+        <p className="font-data text-xs text-muted-foreground tabular-nums">{state.done} / {state.total}</p>
       </div>
     );
   }
 
   function chipList(accounts: Chip[]) {
     const shown = visibleChips(accounts, filter);
-    if (shown.length === 0) return <EmptyState message={filter === "all" ? "还没有账号" : "没有匹配的账号"} />;
+    if (shown.length === 0) {
+      return (
+        <div className="rounded-2xl border border-dashed border-border/80 px-4 py-5 text-center text-xs text-muted-foreground">
+          {filter === "all" ? "暂无账号状态记录" : "当前筛选条件下没有匹配账号"}
+        </div>
+      );
+    }
+    const failedAccounts = shown.filter((a) => a.status === "failed" && a.message);
     return (
-      <div className="flex flex-wrap gap-1.5">
-        {shown.map((a, i) => (
-          <span key={`${a.name}-${a.status}`} className="animate-in fade-in zoom-in-95 duration-300 fill-mode-both" style={{ animationDelay: `${i * 35}ms` }}>
-            <StatusChip name={a.name} status={a.status} message={a.message} />
-          </span>
-        ))}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap gap-1.5">
+          {shown.map((a, i) => (
+            <span key={`${a.name}-${a.status}`} className="animate-in fade-in zoom-in-95 duration-300 fill-mode-both" style={{ animationDelay: `${Math.min(i, 12) * 30}ms` }}>
+              <StatusChip name={a.name} status={a.status} message={a.message} />
+            </span>
+          ))}
+        </div>
+        {failedAccounts.length > 0 ? (
+          <div className="space-y-1 rounded-2xl border border-checkin-failed/25 bg-checkin-failed/8 px-3.5 py-2.5">
+            {failedAccounts.slice(0, 3).map((a) => (
+              <p key={`err-${a.name}`} className="truncate text-[11px] text-checkin-failed" title={a.message}>
+                <span className="font-semibold">{a.name}</span>：{a.message}
+              </p>
+            ))}
+            {failedAccounts.length > 3 ? (
+              <p className="text-[11px] text-checkin-failed/80">另有 {failedAccounts.length - 3} 个失败项，展开下方日志查看详情</p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     );
   }
 
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        title="签到中心"
-        description="全站点的签到状态与操作"
-        actions={
-          <Select value={filter} onValueChange={(v) => setFilter(v as Filter)}>
-            <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部</SelectItem>
-              <SelectItem value="signed">已签到</SelectItem>
-              <SelectItem value="unsigned">未签到</SelectItem>
-            </SelectContent>
-          </Select>
-        }
-      />
+  const allTracked: Chip[] = [
+    ...(cookieState?.accounts ?? []).map((a) => ({ name: a.name, status: a.status, message: a.message })),
+    ...(loginState?.accounts ?? []).map((a) => ({ name: a.name, status: a.status, message: a.message })),
+    ...sites.flatMap((site) => (siteStatusesQ.data?.[site.id]?.accounts ?? []).map((a) => ({ name: a.name, status: a.status, message: a.message }))),
+  ];
+  const signedTotal = allTracked.filter((a) => a.status === "signed" || a.status === "already").length;
+  const failedTotal = allTracked.filter((a) => a.status === "failed").length;
+  const pendingTotal = Math.max(0, allTracked.length - signedTotal - failedTotal);
+  const autoEnabledCount = settings
+    ? [Boolean(settings.anyrouter_auto), Boolean(settings.agentrouter_auto), ...sites.map((s) => Boolean(settings[`${s.id}_auto`]))].filter(Boolean).length
+    : 0;
+  const totalProviders = 2 + sites.length;
+  const completionRate = allTracked.length > 0 ? Math.round((signedTotal / allTracked.length) * 100) : 0;
+  const ringRadius = 42;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - completionRate / 100);
 
-      {renewNotice ? <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-600 dark:text-amber-400">{renewNotice}</p> : null}
+  function countStats(accounts: { status: Chip["status"] }[] | undefined) {
+    const list = accounts ?? [];
+    const signed = list.filter((a) => a.status === "signed" || a.status === "already").length;
+    const failed = list.filter((a) => a.status === "failed").length;
+    return { signed, failed, total: list.length };
+  }
+
+  const cookieStats = countStats(cookieState?.accounts);
+  const loginStats = countStats(loginState?.accounts);
+
+  const sitePulseItems = [
+    { id: "card-anyrouter", label: "AnyRouter", dot: siteDotClass("cookie"), ...cookieStats, running: Boolean(cookieState?.running) },
+    { id: "card-agentrouter", label: "AgentRouter", dot: siteDotClass("agentrouter"), ...loginStats, running: Boolean(loginState?.running) },
+    ...sites.map((site) => {
+      const st = siteStatusesQ.data?.[site.id];
+      return { id: `card-site-${site.id}`, label: site.label, dot: siteDotClass(site.id), ...countStats(st?.accounts), running: Boolean(st?.running) };
+    }),
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Flagship Checkin Hero Stage */}
+      <section className="apple-card motion-plasma-ring relative overflow-hidden p-7 sm:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full opacity-35 blur-[90px] dark:opacity-30"
+          style={{ background: "radial-gradient(circle, #e8400d 0%, #d0b2ff 48%, transparent 72%)" }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-4 top-1/2 hidden -translate-y-1/2 select-none font-display text-[132px] font-bold leading-none tracking-[-0.04em] text-foreground/[0.035] dark:text-[#ffeed8]/[0.05] lg:block"
+        >
+          CHECKIN
+        </div>
+
+        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            {/* Luminous Completion Ring */}
+            <div className="relative flex size-[104px] shrink-0 items-center justify-center">
+              <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden="true">
+                <defs>
+                  <linearGradient id="checkin-ring-grad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#00d959" />
+                    <stop offset="55%" stopColor="#38bdf8" />
+                    <stop offset="100%" stopColor="#a855f7" />
+                  </linearGradient>
+                </defs>
+                <circle cx="50" cy="50" r={ringRadius} fill="none" stroke="currentColor" strokeWidth="7" className="text-secondary" />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="url(#checkin-ring-grad)"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  className="transition-[stroke-dashoffset] duration-700 ease-out"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="font-display text-[22px] font-semibold tracking-[-0.02em] text-foreground tabular-nums">
+                  <AnimatedNumber value={completionRate} />%
+                </span>
+                <span className="text-[10px] font-medium text-muted-foreground">完成率</span>
+              </div>
+            </div>
+
+            <div className="max-w-xl">
+              <span className="motion-plasma-ring inline-flex items-center gap-2 rounded-full bg-panel/90 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-foreground">
+                <span className="size-1.5 rounded-full bg-[#00d959] shadow-[0_0_8px_#00d959]" />
+                CHECKHUB · 全站签到中枢
+              </span>
+              <h1 className="font-display apple-performance-text mt-2 text-[40px] font-semibold leading-[1.04] tracking-[-0.015em] tabular-nums sm:text-[52px]">
+                {allTracked.length > 0 ? (
+                  <>
+                    <AnimatedNumber value={signedTotal} /> / {allTracked.length}
+                  </>
+                ) : (
+                  "准备就绪"
+                )}
+              </h1>
+              <p className="font-display mt-2.5 text-[15px] font-medium leading-[1.45] text-muted-foreground sm:text-[17px]">
+                覆盖{" "}
+                <span className="font-semibold text-foreground tabular-nums">{totalProviders}</span> 个站点分组，
+                已开启{" "}
+                <span className="font-semibold text-foreground tabular-nums">{autoEnabledCount}</span> 项每日自动签到
+                {failedTotal > 0 ? (
+                  <>
+                    ，当前有 <span className="font-semibold text-checkin-failed tabular-nums">{failedTotal}</span> 个异常需关注
+                  </>
+                ) : (
+                  "。"
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-col items-start gap-2 lg:items-end">
+            <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+              <TabsList>
+                <TabsTrigger value="all">全部 ({allTracked.length})</TabsTrigger>
+                <TabsTrigger value="signed">已签 ({signedTotal})</TabsTrigger>
+                <TabsTrigger value="unsigned">未签 ({pendingTotal + failedTotal})</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        </div>
+
+        <div className="relative z-10 mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCard variant="tile" label="今日已签" value={<AnimatedNumber value={signedTotal} />} sub="成功或已签账号" icon={CheckCircle2} iconClass="text-checkin-done" delay={0} />
+          <KpiCard variant="tile" label="待签到" value={<AnimatedNumber value={pendingTotal} />} sub="尚未执行或进行中" icon={Clock} iconClass="text-checkin-pending" delay={60} />
+          <KpiCard variant="tile" label="签到失败" value={<AnimatedNumber value={failedTotal} />} sub={failedTotal > 0 ? "卡片内已标出错误原因" : "全部运行正常"} icon={AlertTriangle} iconClass={failedTotal > 0 ? "text-checkin-failed" : "text-muted-foreground"} delay={120} />
+          <KpiCard variant="tile" label="自动签到" value={`${autoEnabledCount} / ${totalProviders}`} sub="已启用定时任务分组" icon={Sparkles} iconClass="text-site-0" delay={180} />
+        </div>
+
+        {/* Quick-Jump Site Pulse Strip */}
+        <div className="relative z-10 mt-5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-5">
+          <span className="mr-1 text-[11px] font-semibold tracking-[0.02em] text-muted-foreground">站点速览</span>
+          {sitePulseItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => document.getElementById(item.id)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-panel/80 px-3 py-1 text-xs font-medium text-foreground transition-all duration-150 hover:-translate-y-px hover:border-foreground/25 hover:bg-secondary",
+                item.running && "border-[#3b82f6]/40 bg-[#3b82f6]/10",
+              )}
+            >
+              <span className={cn("size-1.5 rounded-full", item.dot, item.running && "animate-pulse")} aria-hidden="true" />
+              <span>{item.label}</span>
+              <span className={cn("font-data text-[11px] tabular-nums", item.failed > 0 ? "text-checkin-failed" : item.total > 0 && item.signed === item.total ? "text-checkin-done" : "text-muted-foreground")}>
+                {item.total > 0 ? `${item.signed}/${item.total}` : "--"}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {renewNotice ? <p className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-600 dark:text-amber-400">{renewNotice}</p> : null}
       {busy ? <LoadingState className="min-h-16" /> : null}
 
-      <div className="space-y-2">
+      <div className="grid gap-5 xl:grid-cols-2">
         <CheckinCard
+          id="card-anyrouter"
           dotClassName={siteDotClass("cookie")}
           title="AnyRouter · 全部账号"
           subtitle={hasRunHistory(cookieState) ? finishedSummary(cookieState) : undefined}
+          running={Boolean(cookieState?.running)}
+          signedCount={cookieStats.signed}
+          totalCount={cookieStats.total}
+          failedCount={cookieStats.failed}
           actions={
             <>
               <Button size="sm" disabled={!!busy} onClick={() => void guard("cookie", startAnyrouterCheckin, () => "AnyRouter 签到已启动")}>
@@ -277,13 +430,17 @@ export function CheckinPage() {
           ) : null}
           {progressBar(cookieState)}
           {chipList((cookieState?.accounts ?? []).map((a) => ({ name: a.name, status: a.status, message: a.message })))}
-          {logBlock(cookieState?.logs)}
+          <CollapsibleLogs entries={cookieState?.logs} defaultOpen={Boolean(cookieState?.running)} />
         </CheckinCard>
 
         <CheckinCard
+          id="card-anyrouter-token"
           dotClassName={siteDotClass("token")}
           title="AnyRouter · Token 账号"
           subtitle={`${tokenAccounts.length} 个账号 · 已纳入每日自动签到，也可手动触发`}
+          signedCount={tokenResults ? tokenResults.filter((r) => r.success).length : undefined}
+          totalCount={tokenResults ? tokenResults.length : undefined}
+          failedCount={tokenResults ? tokenResults.filter((r) => !r.success).length : 0}
           actions={
             <Button size="sm" disabled={!!busy} onClick={() => void onTokenCheckin()}>
               {busy === "token" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
@@ -300,14 +457,21 @@ export function CheckinPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="点「签到」执行一次；结果只在本次会话内展示" />
+            <div className="rounded-2xl border border-dashed border-border/80 px-4 py-5 text-center text-xs text-muted-foreground">
+              点「签到」执行一次；结果只在本次会话内展示
+            </div>
           )}
         </CheckinCard>
 
         <CheckinCard
+          id="card-agentrouter"
           dotClassName={siteDotClass("agentrouter")}
           title="AgentRouter · 账号密码"
           subtitle={hasRunHistory(loginState) ? (loginState.running ? runningSummary(loginState) : finishedSummary(loginState)) : `${loginAccounts.length} 个账号`}
+          running={Boolean(loginState?.running)}
+          signedCount={loginStats.signed}
+          totalCount={loginStats.total}
+          failedCount={loginStats.failed}
           actions={
             <>
               <Button size="sm" disabled={!!busy || loginState?.running} onClick={() => void guard("fast", startLoginCheckinFast, () => "一键全签已启动（约 1~2 分钟）")}>
@@ -326,7 +490,7 @@ export function CheckinPage() {
             </>
           }
         >
-          {loginState?.running ? <p className="rounded-md bg-amber-500/10 px-2 py-1 text-xs text-amber-600 dark:text-amber-400">签到进行中，一键全签与缓慢模式互斥</p> : null}
+          {loginState?.running ? <p className="rounded-2xl bg-amber-500/10 px-3.5 py-2 text-xs text-amber-600 dark:text-amber-400">签到进行中，一键全签与缓慢模式互斥</p> : null}
           {settings ? (
             <>
               <AutoCheckinRow
@@ -334,14 +498,14 @@ export function CheckinPage() {
                 onCheckedChange={(next) => void toggleSetting({ agentrouter_auto: next }, next ? "已开启自动签到" : "已关闭自动签到")}
                 hint="每天 0 点按缓慢模式自动签到"
               />
-              <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+              <div className="apple-proof-tile flex flex-wrap items-center gap-2.5 p-4">
                 <span className="text-xs text-muted-foreground">缓慢模式账号间隔（分钟，1~1440）</span>
                 <Input
                   type="number"
                   min={1}
                   max={1440}
                   defaultValue={String(settings.agentrouter_gap_min)}
-                  className="h-7 w-20 text-xs"
+                  className="h-8 w-20 text-xs"
                   onBlur={(e) => {
                     const v = Number(e.target.value);
                     if (!Number.isFinite(v) || v < 1 || v > 1440) {
@@ -358,7 +522,7 @@ export function CheckinPage() {
                   min={1}
                   max={1440}
                   defaultValue={String(settings.agentrouter_gap_max)}
-                  className="h-7 w-20 text-xs"
+                  className="h-8 w-20 text-xs"
                   onBlur={(e) => {
                     const v = Number(e.target.value);
                     if (!Number.isFinite(v) || v < 1 || v > 1440) {
@@ -374,18 +538,24 @@ export function CheckinPage() {
           ) : null}
           {progressBar(loginState)}
           {chipList((loginState?.accounts ?? []).map((a) => ({ name: a.name, status: a.status, message: a.message })))}
-          {logBlock(loginState?.logs)}
+          <CollapsibleLogs entries={loginState?.logs} defaultOpen={Boolean(loginState?.running)} />
         </CheckinCard>
 
         {sites.map((site) => {
           const state = siteStatusesQ.data?.[site.id];
           const count = siteAccountsQ.data?.[site.id]?.length ?? 0;
+          const st = countStats(state?.accounts);
           return (
             <CheckinCard
               key={site.id}
+              id={`card-site-${site.id}`}
               dotClassName={siteDotClass(site.id)}
               title={site.label}
               subtitle={hasRunHistory(state) ? (state.running ? runningSummary(state) : finishedSummary(state)) : `${count} 个账号`}
+              running={Boolean(state?.running)}
+              signedCount={st.signed}
+              totalCount={st.total}
+              failedCount={st.failed}
               actions={
                 <Button size="sm" disabled={!!busy} onClick={() => void onSiteCheckin(site)}>
                   {busy === `site:${site.id}` ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
@@ -412,8 +582,14 @@ export function CheckinPage() {
                 />
               ) : null}
               {progressBar(state)}
-              {state?.accounts ? chipList(state.accounts.map((a) => ({ name: a.name, status: a.status, message: a.message }))) : <EmptyState message="尚未签到过" />}
-              {logBlock(state?.logs)}
+              {state?.accounts ? (
+                chipList(state.accounts.map((a) => ({ name: a.name, status: a.status, message: a.message })))
+              ) : (
+                <div className="rounded-2xl border border-dashed border-border/80 px-4 py-5 text-center text-xs text-muted-foreground">
+                  尚未签到过
+                </div>
+              )}
+              <CollapsibleLogs entries={state?.logs} defaultOpen={Boolean(state?.running)} />
               {site.type === "sub2api" && site.lottery_supported ? <LotteryPanel site={site} /> : null}
             </CheckinCard>
           );
@@ -421,11 +597,11 @@ export function CheckinPage() {
       </div>
 
       {scriptDialog ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-xl animate-in fade-in zoom-in-95 space-y-3 rounded-lg border bg-card p-5 duration-300">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
+          <div className="apple-card w-full max-w-xl animate-in fade-in zoom-in-95 space-y-4 border border-border p-6 sm:p-7 duration-300">
             <div className="flex items-center gap-2">
               <Terminal className="size-4" aria-hidden="true" />
-              <h2 className="text-sm font-medium">{scriptDialog.site.label} · 浏览器签到脚本</h2>
+              <h2 className="font-display text-[19px] font-semibold tracking-[-0.003em]">{scriptDialog.site.label} · 浏览器签到脚本</h2>
               <Badge variant="secondary" className="text-[11px]">Turnstile</Badge>
             </div>
             <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
@@ -441,7 +617,7 @@ export function CheckinPage() {
               readOnly
               value={scriptDialog.script}
               rows={10}
-              className="font-data w-full rounded-md border bg-muted/40 p-2 text-[11px]"
+              className="font-data w-full rounded-2xl border border-border bg-panel p-3.5 text-[11px] text-foreground"
               onFocus={(e) => e.currentTarget.select()}
             />
             <div className="flex flex-wrap justify-end gap-2">

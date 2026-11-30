@@ -15,7 +15,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, ErrorState, LoadingState } from "@/shared/components/data-state";
 import { KpiCard } from "@/shared/components/kpi-card";
-import { PageHeader } from "@/shared/components/page-header";
 import { SortableTableHead } from "@/shared/components/sortable-table-head";
 import { useDebouncedValue } from "@/shared/hooks/use-debounced-value";
 import { siteDotClass } from "@/shared/lib/site-color";
@@ -671,21 +670,46 @@ export function AccountsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="账号管理"
-        description="全部站点账号的聚合视图"
-        actions={
-          <>
-            <Button onClick={() => void onQueryBalances()} disabled={querying || rows.length === 0}>
-              {querying ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-              {querying ? "查询中…" : "查询余额"}
-            </Button>
-            <Button variant="secondary" onClick={onOpenDedupe}>
-              ID 去重
+    <div className="space-y-6">
+      {/* Flagship Accounts Hero Stage */}
+      <section className="apple-card motion-plasma-ring relative overflow-hidden p-7 sm:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full opacity-35 blur-[90px] dark:opacity-30"
+          style={{ background: "radial-gradient(circle, #7c5cff 0%, #38bdf8 48%, transparent 72%)" }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-4 top-1/2 hidden -translate-y-1/2 select-none font-display text-[132px] font-bold leading-none tracking-[-0.04em] text-foreground/[0.035] dark:text-[#d0b2ff]/[0.055] lg:block"
+        >
+          ACCOUNTS
+        </div>
+
+        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <span className="motion-plasma-ring inline-flex items-center gap-2 rounded-full bg-panel/90 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-foreground">
+              <span className="size-1.5 rounded-full bg-[#3b82f6] shadow-[0_0_8px_#3b82f6]" />
+              CHECKHUB · 核心账号工作台
+            </span>
+            <h1 className="font-display apple-performance-text mt-2 text-[44px] font-semibold leading-[1.04] tracking-[-0.015em] tabular-nums sm:text-[58px]">
+              {formatMoney(totalBalance)}
+            </h1>
+            <p className="font-display mt-3 text-[16px] font-medium leading-[1.45] text-muted-foreground sm:text-[18px]">
+              统一管理{" "}
+              <span className="font-semibold text-foreground tabular-nums">{rows.length}</span> 个账号与{" "}
+              <span className="font-semibold text-foreground tabular-nums">{sites.length}</span> 个站点，今日已消耗{" "}
+              <span className="font-semibold text-foreground tabular-nums">{formatMoney(totalToday)}</span>。
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            <Button size="lg" onClick={() => void onQueryBalances()} disabled={querying || rows.length === 0}>
+              {querying ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-4" aria-hidden="true" />}
+              {querying ? "查询中…" : "查询全部余额"}
             </Button>
             <Button
               variant="secondary"
+              size="lg"
               onClick={() => {
                 setForm({ ...emptyForm });
                 setEditingRef(null);
@@ -694,30 +718,34 @@ export function AccountsPage() {
               <Plus className="size-4" aria-hidden="true" />
               添加账号
             </Button>
-          </>
-        }
-      />
+            <Button variant="outline" size="lg" onClick={onOpenDedupe}>
+              ID 去重
+            </Button>
+          </div>
+        </div>
 
-      <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          label="总余额"
-          value={formatMoney(totalBalance)}
-          sub={
-            queried.length > 0
-              ? `已查询 ${queried.filter((r) => r.success).length} 个账号${balancesSavedAt !== null ? ` · ${describeCacheAge(balancesSavedAt)}` : ""}`
-              : "点「查询余额」后显示"
-          }
-          icon={Coins}
-          iconClass="text-site-0"
-          delay={0}
-        />
-        <KpiCard label="今日用量" value={formatMoney(totalToday)} sub="相对当日首次快照的增量" icon={Layers} iconClass="text-site-1" delay={60} />
-        <KpiCard label="账号总数" value={rows.length} sub={`Token ${buckets.token.length} · Cookie ${buckets.cookie.length} · Login ${buckets.login.length}`} icon={Users} iconClass="text-site-2" delay={120} />
-        <KpiCard label="站点数" value={sites.length} sub={sites.length > 0 ? sites.map((s) => s.label).join(" · ") : "未接入站点"} icon={Globe2} iconClass="text-site-3" delay={180} />
+        <div className="relative z-10 mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCard
+            variant="tile"
+            label="总余额"
+            value={formatMoney(totalBalance)}
+            sub={
+              queried.length > 0
+                ? `已查询 ${queried.filter((r) => r.success).length} 个账号${balancesSavedAt !== null ? ` · ${describeCacheAge(balancesSavedAt)}` : ""}`
+                : "点「查询全部余额」后显示"
+            }
+            icon={Coins}
+            iconClass="text-site-0"
+            delay={0}
+          />
+          <KpiCard variant="tile" label="今日用量" value={formatMoney(totalToday)} sub="相对当日首次快照的增量" icon={Layers} iconClass="text-site-1" delay={60} />
+          <KpiCard variant="tile" label="账号总数" value={rows.length} sub={`Token ${buckets.token.length} · Cookie ${buckets.cookie.length} · Login ${buckets.login.length}`} icon={Users} iconClass="text-site-2" delay={120} />
+          <KpiCard variant="tile" label="站点数" value={sites.length} sub={sites.length > 0 ? sites.map((s) => s.label).join(" · ") : "未接入站点"} icon={Globe2} iconClass="text-site-3" delay={180} />
+        </div>
       </section>
 
       {selected.size > 0 ? (
-        <div className="flex animate-in fade-in slide-in-from-top-1 items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2 duration-200">
+        <div className="apple-card flex animate-in fade-in slide-in-from-top-1 items-center justify-between gap-3 border border-border/70 px-5 py-3 duration-200">
           <p className="text-xs text-muted-foreground">
             已选 <span className="font-medium text-foreground">{selected.size}</span> 个账号
           </p>
@@ -736,7 +764,7 @@ export function AccountsPage() {
       ) : null}
 
       <Tabs value={mode} onValueChange={onSwitchMode}>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="apple-card flex flex-wrap items-center gap-2.5 px-5 py-3.5">
           <TabsList>
             <TabsTrigger value="visual">可视化</TabsTrigger>
             <TabsTrigger value="json">JSON</TabsTrigger>
@@ -757,15 +785,15 @@ export function AccountsPage() {
                 </SelectContent>
               </Select>
               <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索账号名 / ID" className="h-8 w-52 pl-8 text-xs" />
+                <Search className="absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索账号名 / ID" className="h-9 w-56 rounded-full pl-9 text-xs" />
               </div>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="secondary" size="sm" className="h-8 gap-1.5 text-xs" aria-label="筛选">
+                  <Button variant="secondary" size="default" className="gap-1.5 text-xs" aria-label="筛选">
                     <Filter className="size-3.5" aria-hidden="true" />
                     筛选
-                    {typeFilter !== "all" ? <span className="rounded-full bg-foreground/15 px-1.5 text-[10px]">{typeFilter}</span> : null}
+                    {typeFilter !== "all" ? <span className="rounded-full bg-[#0071e3] px-1.5 text-[10px] text-white">{typeFilter}</span> : null}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-44 p-1.5">
@@ -782,12 +810,12 @@ export function AccountsPage() {
                       type="button"
                       onClick={() => setTypeFilter(t.id)}
                       className={cn(
-                        "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent",
-                        typeFilter === t.id && "bg-accent text-foreground",
+                        "flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary",
+                        typeFilter === t.id && "bg-secondary font-medium text-foreground",
                       )}
                     >
                       {t.label}
-                      {typeFilter === t.id ? <span className="size-1.5 rounded-full bg-foreground" aria-hidden="true" /> : null}
+                      {typeFilter === t.id ? <span className="size-1.5 rounded-full bg-[#0071e3]" aria-hidden="true" /> : null}
                     </button>
                   ))}
                 </PopoverContent>
@@ -796,8 +824,8 @@ export function AccountsPage() {
           ) : null}
         </div>
 
-        <TabsContent value="visual" className="mt-3">
-          <div className="overflow-hidden rounded-lg border bg-card">
+        <TabsContent value="visual" className="mt-4">
+          <div className="apple-card overflow-hidden">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -922,27 +950,32 @@ export function AccountsPage() {
           </div>
         </TabsContent>
 
-        <TabsContent value="json" className="mt-3 space-y-2">
-          <p className="text-xs text-muted-foreground">
-            按字段特征分流：有 access_token 且 provider 命中站点 → 该站点；有 access_token → Token；有 username+password → Login；其余 → Cookie。站点被删后其账号落回 Token 桶，不会丢失。
-          </p>
-          <Textarea value={jsonText} onChange={(e) => setJsonText(e.target.value)} rows={16} className="font-data text-xs" spellCheck={false} />
-          <div className="flex items-center gap-2">
-            <Button onClick={() => void onApplyJson()} disabled={applyingJson}>
-              {applyingJson ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />}
-              应用 JSON
-            </Button>
-            <Button variant="secondary" onClick={() => setJsonText(exampleAccountsJson)}>
-              加载示例
-            </Button>
-          </div>
+        <TabsContent value="json" className="mt-4">
+          <section className="apple-card space-y-4 p-6 sm:p-8">
+            <div>
+              <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">JSON 批量编辑</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                按字段特征分流：有 access_token 且 provider 命中站点 → 该站点；有 access_token → Token；有 username+password → Login；其余 → Cookie。站点被删后其账号落回 Token 桶，不会丢失。
+              </p>
+            </div>
+            <Textarea value={jsonText} onChange={(e) => setJsonText(e.target.value)} rows={16} className="font-data text-xs" spellCheck={false} />
+            <div className="flex items-center gap-2.5">
+              <Button size="lg" onClick={() => void onApplyJson()} disabled={applyingJson}>
+                {applyingJson ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />}
+                应用 JSON
+              </Button>
+              <Button variant="secondary" size="lg" onClick={() => setJsonText(exampleAccountsJson)}>
+                加载示例
+              </Button>
+            </div>
+          </section>
         </TabsContent>
       </Tabs>
 
       {form ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <form onSubmit={onSubmitForm} className="max-h-[90vh] w-full max-w-md animate-in fade-in zoom-in-95 space-y-4 overflow-y-auto rounded-lg border bg-card p-5">
-            <h2 className="text-sm font-medium">{editingRef ? "编辑账号" : "添加账号"}</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
+          <form onSubmit={onSubmitForm} className="apple-card max-h-[90vh] w-full max-w-md animate-in fade-in zoom-in-95 space-y-4 overflow-y-auto border border-border p-6 sm:p-7">
+            <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">{editingRef ? "编辑账号" : "添加账号"}</h2>
             <div className="space-y-1.5">
               <Label htmlFor="acc-provider">网站 / 站点</Label>
               <Select value={providerValue} disabled={Boolean(editingRef)} onValueChange={onProviderChange}>

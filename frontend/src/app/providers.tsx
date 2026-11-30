@@ -15,12 +15,19 @@ export function AppProviders({ children }: { children: ReactNode }) {
   }));
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <TooltipProvider delayDuration={300}>
             {children}
-            <Toaster richColors closeButton position="top-right" />
+            <Toaster
+              richColors
+              closeButton
+              position="top-right"
+              toastOptions={{
+                className: "!rounded-2xl !border !border-border !bg-popover !text-popover-foreground !shadow-none",
+              }}
+            />
           </TooltipProvider>
         </AuthProvider>
       </QueryClientProvider>

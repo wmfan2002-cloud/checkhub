@@ -14,13 +14,14 @@ export function RouteError() {
 
   return (
     <div className="grid min-h-screen place-items-center bg-background p-6">
-      <div className="max-w-sm space-y-4 text-center">
-        <h1 className="text-lg font-medium">页面出错了</h1>
+      <div className="apple-card w-full max-w-md space-y-4 border border-border/70 p-8 text-center">
+        <p className="font-display text-xs font-semibold tracking-[0.011em] text-muted-foreground">checkHub</p>
+        <h1 className="font-display text-2xl font-semibold tracking-[-0.01em] text-foreground">页面出错了</h1>
         <p className="text-sm text-muted-foreground">
           {message}
           ——如果服务端刚更新过，刷新一下即可恢复。
         </p>
-        <Button variant="outline" onClick={() => window.location.reload()}>
+        <Button size="lg" onClick={() => window.location.reload()}>
           <RotateCcw className="size-3.5" aria-hidden="true" />
           重新加载
         </Button>

@@ -18,7 +18,7 @@ export const router = createBrowserRouter([
       {
         element: <DeferredAppShell />,
         children: [
-          { index: true, element: <Navigate to="/dashboard" replace /> },
+          { index: true, element: <Navigate to="/accounts" replace /> },
           { path: "/dashboard", element: <DeferredDashboardPage /> },
           { path: "/accounts", element: <DeferredAccountsPage /> },
           { path: "/checkin", element: <DeferredCheckinPage /> },
@@ -30,7 +30,7 @@ export const router = createBrowserRouter([
       },
     ],
   },
-  { path: "*", element: <Navigate to="/dashboard" replace /> },
+  { path: "*", element: <Navigate to="/accounts" replace /> },
 ], {
   // 与 `vite build --base` 保持一致；根路径部署时 import.meta.env.BASE_URL 为 "/"，
   // basename 传 undefined 等价于默认行为。

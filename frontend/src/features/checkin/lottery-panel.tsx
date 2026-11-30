@@ -31,7 +31,7 @@ export function LotteryPanel({ site }: { site: NewapiSite }) {
   }
 
   return (
-    <section className="space-y-3 rounded-md border p-3">
+    <section className="apple-proof-tile space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <Label>每日 {settings?.schedule_hour ?? 12} 点自动抽奖</Label>
@@ -57,7 +57,7 @@ export function LotteryPanel({ site }: { site: NewapiSite }) {
       <p className="flex items-center gap-1 text-xs text-muted-foreground"><Coins className="size-3.5" /> 已获付费额度 ${paidWon.toFixed(2)}{query.data?.next_run_at && settings?.enabled ? ` · 下次 ${new Date(query.data.next_run_at).toLocaleString()}` : ""}</p>
       {query.isError ? <p className="text-xs text-destructive">{errorMessage(query.error, "抽奖状态加载失败")}</p> : null}
       {accounts.map(([name, account]) => <p key={name} className="text-xs"><span className="font-medium">{name}</span><span className="ml-2 text-muted-foreground">{account.message} · 抽 {account.draws} 次 · 赠券 {account.bonus_used} · 消耗免费额度 ${account.free_spent.toFixed(2)} · 获付费额度 ${account.paid_won.toFixed(2)}</span></p>)}
-      {state?.logs.length ? <div className="max-h-24 overflow-y-auto rounded bg-muted/40 p-2">
+      {state?.logs.length ? <div className="max-h-24 overflow-y-auto rounded-2xl border border-border/60 bg-card/70 p-3">
         {state.logs.slice(-5).reverse().map((log, index) => <p key={`${log.time}-${index}`} className="font-data text-[11px] text-muted-foreground">{log.time} {log.message}</p>)}
       </div> : null}
     </section>

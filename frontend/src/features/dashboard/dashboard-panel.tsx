@@ -13,12 +13,12 @@ type DashboardPanelProps = {
 
 export function DashboardPanel({ id, title, actions, children, className, contentClassName }: DashboardPanelProps) {
   return (
-    <section className={cn("rounded-lg bg-card p-4 sm:p-5", className)} aria-labelledby={id}>
+    <section className={cn("apple-card p-6 sm:p-8", className)} aria-labelledby={id}>
       <header className="flex min-h-8 items-center justify-between gap-3">
-        <h2 id={id} className="text-sm font-medium">{title}</h2>
+        <h2 id={id} className="font-display text-[21px] font-semibold tracking-[-0.003em] text-foreground">{title}</h2>
         {actions ? <div className="shrink-0">{actions}</div> : null}
       </header>
-      <div className={cn("mt-4", contentClassName)}>{children}</div>
+      <div className={cn("mt-6", contentClassName)}>{children}</div>
     </section>
   );
 }

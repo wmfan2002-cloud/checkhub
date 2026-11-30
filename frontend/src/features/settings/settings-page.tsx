@@ -207,9 +207,9 @@ function NotifySection() {
   }
 
   return (
-    <section className="rounded-lg bg-card p-4 sm:p-5">
+    <section className="apple-card p-6 sm:p-8">
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 className="text-sm font-medium">通知渠道</h2>
+        <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">通知渠道</h2>
         {notifyQ.isLoading ? null : notify?.configured ? (
           <Badge variant="secondary" className="text-[11px] text-checkin-done">
             {NOTIFY_LABELS[notify.type] ?? notify.type} 已配置
@@ -374,9 +374,9 @@ function SolverSection() {
   }
 
   return (
-    <section className="rounded-lg bg-card p-4 sm:p-5">
+    <section className="apple-card p-6 sm:p-8">
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 className="text-sm font-medium">人机校验与防护</h2>
+        <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">人机校验与防护</h2>
         <div className="flex items-center gap-2">
           {solver?.configured && stats ? (
             <span className="text-[11px] text-muted-foreground">
@@ -544,12 +544,12 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="设置" description="监控告警与运行环境" />
+    <div className="space-y-6">
+      <PageHeader eyebrow="系统配置" title="设置" description="监控告警与运行环境" />
 
-      <section className="rounded-lg bg-card p-4 sm:p-5">
+      <section className="apple-card p-6 sm:p-8">
         <div className="flex min-h-8 items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">余额监控告警</h2>
+          <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">余额监控告警</h2>
           <div className="flex items-center gap-2">
             {monitorQ.isLoading ? null : monitor?.running ? (
               <Badge variant="secondary" className="gap-1 text-[11px] text-checkin-done">
@@ -584,7 +584,7 @@ export function SettingsPage() {
         )}
 
         {monitor?.logs && monitor.logs.length > 0 ? (
-          <div className="mt-4 max-h-32 space-y-0.5 overflow-y-auto rounded-md bg-muted/40 p-2">
+          <div className="apple-proof-tile mt-4 max-h-36 space-y-1 overflow-y-auto p-4">
             {monitor.logs.slice(-10).reverse().map((l, i) => (
               <p key={`${l.time}-${i}`} className="font-data text-[11px] text-muted-foreground">
                 <span className="mr-1.5 opacity-60">{l.time}</span>
@@ -599,9 +599,9 @@ export function SettingsPage() {
 
       <NotifySection />
 
-      <section className="rounded-lg bg-card p-4 sm:p-5">
+      <section className="apple-card p-6 sm:p-8">
         <div className="flex min-h-8 items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">代理与出口</h2>
+          <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">代理与出口</h2>
           <Button variant="secondary" size="sm" onClick={() => void probeProxy()} disabled={probingProxy}>
             {probingProxy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Radio className="size-3.5" aria-hidden="true" />}
             测试连通性
@@ -613,8 +613,8 @@ export function SettingsPage() {
         ) : proxyQ.isError ? (
           <ErrorState message={errorMessage(proxyQ.error, "代理信息加载失败")} onRetry={() => void proxyQ.refetch()} />
         ) : proxyQ.data ? (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-md border p-3">
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="apple-proof-tile p-5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium">上游代理</span>
                 {proxyQ.data.proxy.direct ? (
@@ -642,7 +642,7 @@ export function SettingsPage() {
                 {proxyQ.data.agentrouter_proxy.direct ? " —— 它前面是阿里云 WAF，直连通常拿不到 JSON，建议设 AGENTROUTER_PROXY" : ""}
               </p>
             </div>
-            <div className="rounded-md border p-3">
+            <div className="apple-proof-tile p-5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium">mihomo 出口轮换</span>
                 <Badge variant="secondary" className="text-[11px]">
