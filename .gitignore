@@ -1,0 +1,75 @@
+# ===== 运行时数据（含账号凭据 / 个人数据，绝不提交）=====
+new_accounts_config.json
+saved_config.json
+agentrouter_accounts.json
+agentrouter_sessions.json
+*_accounts.json
+*_checkin_state.json
+*_lottery_state.json
+checkin_state.json
+keys_cache.json
+daily_usage.json
+latest_balances.json
+newapi_sites.json
+checkin_settings.json
+site_status.json
+*.bak*
+*.bak
+
+# ===== 本地环境与密钥 =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.db
+*.sqlite*
+credentials.json
+secrets.json
+
+# ===== 日志 =====
+*.log
+
+# ===== 个人开发备忘（不属于开源项目本身）=====
+CLAUDE.md
+ccmd/
+
+# ===== 上游源码副本（仅本地参考，见 README 的上游链接）=====
+new-api/
+
+# ===== Python =====
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# ===== 其它本地工具 =====
+.claude/
+.wrangler/
+
+# ===== 前端（Vite + React）=====
+frontend/node_modules/
+frontend/dist/
+frontend/.cache/
+frontend/*.tsbuildinfo
+
+# 本地演示工具（含 mock 账号，不进 PR）
+scripts/gen_mock_data.py
+
+# ===== 打包件与服务器数据快照（含真实账号数据，绝不提交）=====
+deploy*.tar.gz
+hub-data*.tar.gz
+*_loaded.yml
+accounts-loaded.yml
+
+# ===== 本地工作区杂物 =====
+desktop/
+.playwright-mcp/
+.spec-workflow/
+archive/
+*-loaded.yml
+frontend/node_modules.old/
+solver_stats.json
