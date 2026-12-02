@@ -454,6 +454,7 @@ from server.sites import (  # noqa: E402
 	newapi_state,
 	newapi_turnstile_status,
 	probe_site,
+	probe_auth_frontend,
 	query_balance_newapi,
 	query_site,
 	run_newapi_checkin,

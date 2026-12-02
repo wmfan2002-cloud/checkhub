@@ -53,7 +53,7 @@ export interface SiteAccount {
   username?: string;
   /** Sub2API / ChatflowsAI 登录密码；refresh Token 失效时作恢复凭据。 */
   password?: string;
-  auth_mode?: "cookie" | "password";
+  auth_mode?: "token" | "personal_token" | "cookie" | "password";
 }
 
 export type Account = CookieAccount | TokenAccount | LoginAccount | SiteAccount;
@@ -89,6 +89,7 @@ export interface NewapiSite {
   auth_login_path?: string;
   auth_refresh_path?: string;
   auth_refresh_cookie?: string;
+  auth_refresh_header?: string;
   auto_checkin: boolean;
   /** 北京时间的每日签到小时，ChatflowsAI 默认 12，其他站点默认 0 */
   checkin_hour?: number;
@@ -128,6 +129,18 @@ export interface SiteProbeInfo {
   auth_login_path?: string;
   auth_refresh_path?: string;
   auth_refresh_cookie?: string;
+  auth_refresh_header?: string;
+  auth_capabilities?: {
+    access_token: { detected: boolean; verified: boolean; note: string };
+    password_login: { enabled: boolean; verified: boolean; evidence: string };
+    persistent_refresh: {
+      detected: boolean;
+      mode: "cookie" | "header" | null;
+      path: string | null;
+      credential: string | null;
+      evidence: string;
+    };
+  };
   /** 站点首页的网络层防护（裸探测，保守分类；运行期撞到会自动过验） */
   protections?: {
     cf_challenge: boolean;

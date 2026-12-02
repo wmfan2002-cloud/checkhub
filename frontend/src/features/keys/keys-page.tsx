@@ -34,6 +34,7 @@ interface AccountRefEntry {
   ref: string;
   providerId: string;
   name: string;
+  personalAccessToken: boolean;
 }
 
 /** 三种复制格式；脱敏未取到的密钥不进复制内容，计入 skipped（tests/test_site_frontend.mjs 覆盖的行为） */
@@ -83,12 +84,15 @@ export function KeysPage() {
 
   const refs: AccountRefEntry[] = useMemo(() => {
     const out: AccountRefEntry[] = [];
-    (tokenQ.data ?? []).forEach((a, i) => out.push({ ref: `token:${i}`, providerId: "token", name: a.name }));
-    ((cookieQ.data?.accounts ?? []).forEach((a, i) => out.push({ ref: `cookie:${i}`, providerId: "cookie", name: a.name })));
-    (loginQ.data ?? []).forEach((a, i) => out.push({ ref: `login:${i}`, providerId: "agentrouter", name: a.name }));
+    (tokenQ.data ?? []).forEach((a, i) => out.push({ ref: `token:${i}`, providerId: "token", name: a.name, personalAccessToken: a.access_token.startsWith("nap_") }));
+    ((cookieQ.data?.accounts ?? []).forEach((a, i) => out.push({ ref: `cookie:${i}`, providerId: "cookie", name: a.name, personalAccessToken: false })));
+    (loginQ.data ?? []).forEach((a, i) => out.push({ ref: `login:${i}`, providerId: "agentrouter", name: a.name, personalAccessToken: false }));
     for (const s of sites) {
       if (s.type === "sub2api" || s.type === "chatflows") continue;
-      (siteAccountsQ.data?.[s.id] ?? []).forEach((a, i) => out.push({ ref: `site:${s.id}:${i}`, providerId: s.id, name: a.name }));
+      (siteAccountsQ.data?.[s.id] ?? []).forEach((a, i) => out.push({
+        ref: `site:${s.id}:${i}`, providerId: s.id, name: a.name,
+        personalAccessToken: a.access_token.startsWith("nap_"),
+      }));
     }
     return out;
   }, [tokenQ.data, cookieQ.data, loginQ.data, siteAccountsQ.data, sites]);
@@ -198,6 +202,13 @@ export function KeysPage() {
         }
       />
 
+      <div className="apple-card flex items-start gap-3 border border-border/70 px-5 py-4 text-xs leading-relaxed text-muted-foreground">
+        <KeyRound className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
+        <p>
+          New API 个人访问令牌的权限分开控制：读取密钥列表需 <code>api_key:read</code>，查看完整密钥需 <code>api_key:reveal</code>；本页面创建或删除密钥还需 <code>api_key:write</code>。只勾选所需权限；网页登录 Token / Cookie 走原站会话权限。
+        </p>
+      </div>
+
       <div className="apple-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <Checkbox
@@ -262,6 +273,16 @@ export function KeysPage() {
                     </Button>
                   </div>
                 </div>
+
+                {entry.personalAccessToken ? (
+                  <p className="border-b border-border/60 bg-secondary/30 px-6 py-3 text-xs leading-relaxed text-muted-foreground">
+                    此账号使用 <code>nap_</code> New API 个人访问令牌；读取需要 <code>api_key:read</code>，解开脱敏值需要 <code>api_key:reveal</code>。如需在这里新建或删除 API 密钥，再授予 <code>api_key:write</code>。
+                  </p>
+                ) : null}
+
+                {data?.success && data.warning ? (
+                  <p className="border-b border-border/60 bg-checkin-pending/5 px-6 py-3 text-xs leading-relaxed text-checkin-pending">{data.warning}</p>
+                ) : null}
 
                 {failed ? (
                   <p className="px-4 py-3 text-xs text-destructive">{(data as { error: string }).error}</p>

@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Coins, Filter, Globe2, Layers, Loader2, Pencil, Plus, RefreshCw, Search, Sparkles, Trash2, Users } from "lucide-react";
+import { BookOpen, Coins, Filter, Globe2, Layers, Loader2, Pencil, Plus, RefreshCw, Search, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -82,7 +82,7 @@ interface FormState {
   apiUser: string;
   username: string;
   password: string;
-  authMode: "cookie" | "password";
+  authMode: "token" | "personal_token" | "cookie" | "password";
 }
 
 const emptyForm: FormState = {
@@ -96,7 +96,7 @@ const emptyForm: FormState = {
   apiUser: "",
   username: "",
   password: "",
-  authMode: "cookie",
+  authMode: "token",
 };
 
 export function AccountsPage() {
@@ -166,8 +166,8 @@ export function AccountsPage() {
         ref: `token:${i}`,
         keyPrefix: "anyrouter",
         providerId: "token",
-        providerLabel: "AnyRouter · Token",
-        kindLabel: "Token",
+        providerLabel: a.access_token.startsWith("nap_") ? "AnyRouter · New API 个人令牌" : "AnyRouter · Token",
+        kindLabel: a.access_token.startsWith("nap_") ? "个人访问令牌" : "Token",
         name: a.name,
         identifier: a.user_id,
         tokenMask: maskToken(a.access_token),
@@ -191,7 +191,15 @@ export function AccountsPage() {
           keyPrefix: s.id,
           providerId: s.id,
           providerLabel: s.label,
-          kindLabel: s.label,
+          kindLabel: a.access_token.startsWith("nap_")
+            ? "个人访问令牌"
+            : a.auth_mode === "cookie"
+              ? "长期续期 Cookie"
+              : a.auth_mode === "password"
+                ? "账号密码"
+                : a.access_token
+                  ? "网页登录 Token"
+                  : s.label,
           name: a.name,
           identifier: a.user_id || a.username || a.name,
           tokenMask: maskToken(a.access_token),
@@ -480,6 +488,9 @@ export function AccountsPage() {
     if (!form) return;
     const selectedSite = sites.find((site) => site.id === form.siteId);
     const sub2apiLogin = form.kind === "site" && (selectedSite?.type === "sub2api" || selectedSite?.type === "chatflows");
+    const genericNewapi = form.kind === "site" && selectedSite?.type === "newapi";
+    const refreshAuthAvailable = Boolean(selectedSite?.auth_refresh_path && (selectedSite.auth_refresh_cookie || selectedSite.auth_refresh_header));
+    const siteAuthModeForm = Boolean(genericNewapi);
     const hasLoginName = Boolean(form.username.trim());
     const hasLoginPassword = Boolean(form.password);
     if (sub2apiLogin && hasLoginName !== hasLoginPassword) {
@@ -490,21 +501,36 @@ export function AccountsPage() {
       toast.error("请至少填写网页登录 Token、refresh_token 或完整的账号密码");
       return;
     }
+    if (siteAuthModeForm && (form.authMode === "token" || form.authMode === "personal_token") && !form.accessToken) {
+      toast.error("请填写网页登录 Token 或 New API 个人访问令牌");
+      return;
+    }
+    if (siteAuthModeForm && form.authMode === "personal_token" && !form.accessToken.startsWith("nap_")) {
+      toast.error("New API 个人访问令牌应以 nap_ 开头；普通网页登录 Token 请切换登录方式");
+      return;
+    }
+    if (siteAuthModeForm && form.authMode === "cookie" && (!refreshAuthAvailable || !form.refreshToken.trim())) {
+      toast.error("请填写站点探测到的长期续期凭据");
+      return;
+    }
+    if (siteAuthModeForm && form.authMode === "password" && (!hasLoginName || !hasLoginPassword)) {
+      toast.error("账号密码登录需要同时填写用户名和密码");
+      return;
+    }
     const next: DedupeBuckets = {
       token: [...buckets.token],
       cookie: [...buckets.cookie],
       login: [...buckets.login],
       site: copySiteBuckets(),
     };
-    const cookieRefreshForm = Boolean(selectedSite?.auth_refresh_path);
     const siteAccount: SiteAccount = {
       name: form.name,
       access_token: form.accessToken,
       user_id: form.userId,
-      ...(usesWebLogin(selectedSite) ? { refresh_token: form.refreshToken } : {}),
+      ...(usesWebLogin(selectedSite) && form.refreshToken ? { refresh_token: form.refreshToken } : {}),
       ...(sub2apiLogin && hasLoginName && hasLoginPassword ? { username: form.username.trim(), password: form.password } : {}),
-      ...(cookieRefreshForm ? { auth_mode: form.authMode } : {}),
-      ...(cookieRefreshForm && form.authMode === "password" ? { username: form.username.trim(), password: form.password } : {}),
+      ...(siteAuthModeForm ? { auth_mode: form.accessToken.startsWith("nap_") ? "personal_token" : form.authMode } : {}),
+      ...(siteAuthModeForm && form.authMode === "password" ? { username: form.username.trim(), password: form.password } : {}),
     };
 
     if (editingRef) {
@@ -580,7 +606,9 @@ export function AccountsPage() {
         ...emptyForm, kind: "site", siteId: ref.siteId, name: account.name,
         accessToken: account.access_token, refreshToken: account.refresh_token ?? "", userId: account.user_id,
         username: account.username ?? "", password: account.password ?? "",
-        authMode: account.auth_mode ?? "cookie",
+        authMode: account.auth_mode === "personal_token" || account.access_token.startsWith("nap_")
+          ? "personal_token"
+          : account.auth_mode ?? (account.refresh_token ? "cookie" : account.username && account.password ? "password" : "token"),
       };
     }
     setEditingRef(ref);
@@ -639,11 +667,16 @@ export function AccountsPage() {
     .reduce<number>((sum, v) => sum + (v ?? 0), 0);
   const balancesSavedAt = latestSavedAt(timedBalances);
   const formSite = form?.kind === "site" ? sites.find((s) => s.id === form.siteId) : undefined;
-  const personalAccessToken = form?.kind === "token" && form.accessToken.startsWith("nap_");
+  const personalAccessToken = Boolean(form && (
+    form.authMode === "personal_token" ||
+    ((form.kind === "token" || (form.kind === "site" && formSite?.type === "newapi")) && form.accessToken.startsWith("nap_"))
+  ));
   const sub2apiForm = form?.kind === "site" && (formSite?.type === "sub2api" || formSite?.type === "chatflows");
-  const cookieRefreshForm = form?.kind === "site" && Boolean(formSite?.auth_refresh_path);
+  const cookieRefreshForm = form?.kind === "site" && Boolean(formSite?.auth_refresh_path && (formSite.auth_refresh_cookie || formSite.auth_refresh_header));
   const cookieLoginAvailable = Boolean(formSite?.auth_login_path);
-  const passwordLoginForm = Boolean(cookieRefreshForm && form?.authMode === "password");
+  const siteAuthModeForm = form?.kind === "site" && formSite?.type === "newapi";
+  const tokenLoginForm = Boolean(siteAuthModeForm && (form?.authMode === "token" || form?.authMode === "personal_token"));
+  const passwordLoginForm = Boolean(siteAuthModeForm && form?.authMode === "password");
   const providerValue = form
     ? form.kind === "token" || form.kind === "cookie"
       ? "anyrouter"
@@ -802,6 +835,10 @@ export function AccountsPage() {
                     { id: "all", label: "全部" },
                     { id: "Cookie", label: "Cookie" },
                     { id: "Token", label: "Token" },
+                    { id: "网页登录 Token", label: "网页登录 Token" },
+                    { id: "个人访问令牌", label: "个人访问令牌" },
+                    { id: "长期续期 Cookie", label: "续期 Cookie" },
+                    { id: "账号密码", label: "账号密码" },
                     { id: "Login", label: "Login" },
                     { id: "site", label: "站点账号" },
                   ].map((t) => (
@@ -974,8 +1011,10 @@ export function AccountsPage() {
 
       {form ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
-          <form onSubmit={onSubmitForm} className="apple-card max-h-[90vh] w-full max-w-md animate-in fade-in zoom-in-95 space-y-4 overflow-y-auto border border-border p-6 sm:p-7">
+          <form onSubmit={onSubmitForm} className="apple-card max-h-[90vh] w-full max-w-4xl animate-in fade-in zoom-in-95 space-y-4 overflow-y-auto border border-border p-6 sm:p-7">
             <h2 className="font-display text-[21px] font-semibold tracking-[-0.003em]">{editingRef ? "编辑账号" : "添加账号"}</h2>
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(270px,.82fr)]">
+              <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="acc-provider">网站 / 站点</Label>
               <Select value={providerValue} disabled={Boolean(editingRef)} onValueChange={onProviderChange}>
@@ -1002,8 +1041,8 @@ export function AccountsPage() {
                 <Select value={form.kind} disabled={Boolean(editingRef)} onValueChange={onAnyRouterCredentialChange}>
                   <SelectTrigger id="acc-anyrouter-credential" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="token">访问令牌（Token）</SelectItem>
-                    <SelectItem value="cookie">Session Cookie</SelectItem>
+                    <SelectItem value="token">网页登录/API Token（Bearer）</SelectItem>
+                    <SelectItem value="cookie">浏览器 Session Cookie</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1014,32 +1053,54 @@ export function AccountsPage() {
               <Input id="acc-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="text-xs" required />
             </div>
 
-            {cookieRefreshForm ? (
+            {siteAuthModeForm ? (
               <div className="space-y-1.5">
-                {cookieLoginAvailable ? (
-                  <>
-                    <Label htmlFor="acc-auth-mode">登录方式</Label>
-                    <Select value={form.authMode} onValueChange={(value) => setForm({ ...form, authMode: value as FormState["authMode"] })}>
-                      <SelectTrigger id="acc-auth-mode" className="h-9"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="cookie">填写 new_api_refresh Cookie</SelectItem>
-                        <SelectItem value="password">填写账号和密码</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground">两种方式都会先获取网页登录 JWT，再用于余额查询和每日签到。</p>
-                  </>
-                ) : (
-                  <p className="text-xs text-muted-foreground">本站使用 HttpOnly Cookie 获取并自动续期网页登录 JWT。</p>
-                )}
+                <Label htmlFor="acc-auth-mode">登录方式</Label>
+                <Select value={form.authMode} onValueChange={(value) => setForm({ ...form, authMode: value as FormState["authMode"] })}>
+                  <SelectTrigger id="acc-auth-mode" className="h-9"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="token">网页登录 Token（access_token / auth_token）</SelectItem>
+                    <SelectItem value="personal_token">New API 个人访问令牌（nap_）</SelectItem>
+                    {cookieRefreshForm ? <SelectItem value="cookie">长期会话凭据（自动续期）</SelectItem> : null}
+                    {cookieLoginAvailable ? <SelectItem value="password">账号和密码</SelectItem> : null}
+                  </SelectContent>
+                </Select>
+                {form.authMode === "token" ? (
+                  <p className="text-xs text-muted-foreground">这是原站网页登录会话里的 Token（常见字段为 access_token/auth_token）；可能会过期。不要把浏览器整段 Cookie 请求头粘贴到这里。</p>
+                ) : null}
+                {form.authMode === "personal_token" ? (
+                  <p className="text-xs text-muted-foreground">这是原站「个人访问令牌 / Access Token」页面创建的 nap_ 令牌，和 Cookie 中的网页登录 Token 是两类凭据；New API 会按所授权限限制 API 操作。</p>
+                ) : null}
+                {form.authMode === "cookie" && cookieRefreshForm ? (
+                  <p className="text-xs text-muted-foreground">保存长期会话凭据；服务端会在短期 JWT 过期后自动续期。</p>
+                ) : null}
+                {form.authMode === "password" && !cookieRefreshForm ? (
+                  <p className="text-xs text-muted-foreground">站点允许密码登录；该站未识别到长期续期凭据，JWT 过期时会重新登录。</p>
+                ) : null}
               </div>
             ) : null}
 
             {form.kind === "token" || form.kind === "site" ? (
               <>
-                {!cookieRefreshForm ? (
+                {!siteAuthModeForm || tokenLoginForm ? (
                   <div className="space-y-1.5">
-                    <Label htmlFor="acc-token">{sub2apiForm ? "网页登录 Token（auth_token，可选）" : "access_token"}</Label>
-                    <Input id="acc-token" value={form.accessToken} onChange={(e) => setForm({ ...form, accessToken: e.target.value })} className="font-data text-xs" required={!sub2apiForm} />
+                    <Label htmlFor="acc-token">{sub2apiForm ? "网页登录 Token（auth_token，可选）" : personalAccessToken ? "New API 个人访问令牌（nap_）" : siteAuthModeForm ? "网页登录 Token（access_token）" : "access_token"}</Label>
+                    <Input
+                      id="acc-token"
+                      value={form.accessToken}
+                      onChange={(e) => {
+                        const accessToken = e.target.value;
+                        setForm({
+                          ...form,
+                          accessToken,
+                          ...(siteAuthModeForm && accessToken.startsWith("nap_") ? { authMode: "personal_token" as const } : {}),
+                          ...(siteAuthModeForm && form.authMode === "personal_token" && !accessToken.startsWith("nap_") ? { authMode: "token" as const } : {}),
+                        });
+                      }}
+                      className="font-data text-xs"
+                      placeholder={form.authMode === "personal_token" ? "nap_…" : "从原站已登录会话中复制 Token"}
+                      required={!sub2apiForm && (!siteAuthModeForm || tokenLoginForm)}
+                    />
                   </div>
                 ) : null}
                 {sub2apiForm && !cookieRefreshForm ? (
@@ -1061,28 +1122,30 @@ export function AccountsPage() {
                 ) : null}
                 {cookieRefreshForm && form.authMode === "cookie" ? (
                   <div className="space-y-1.5">
-                    <Label htmlFor="acc-refresh-token">续期 Cookie（new_api_refresh）</Label>
+                    <Label htmlFor="acc-refresh-token">{formSite?.auth_refresh_header ? `长期会话凭据（${formSite.auth_refresh_header}）` : `续期 Cookie（${formSite?.auth_refresh_cookie}）`}</Label>
                     <Input id="acc-refresh-token" type="password" autoComplete="off" value={form.refreshToken} onChange={(e) => setForm({ ...form, refreshToken: e.target.value })} className="font-data text-xs" required />
-                    <p className="text-xs text-muted-foreground">登录原站后，按 F12 → Application → Cookies，复制 new_api_refresh 的值。</p>
+                    <p className="text-xs text-muted-foreground">{formSite?.auth_refresh_header
+                      ? `登录原站后，从认证会话中取得长期 SID，并只填写 ${formSite.auth_refresh_header} 对应的值。`
+                      : `登录原站后，按 F12 → Application → Cookies，复制 ${formSite?.auth_refresh_cookie} 的值。`}</p>
                   </div>
                 ) : null}
                 {passwordLoginForm ? (
                   <>
                     <div className="space-y-1.5">
-                      <Label htmlFor="acc-login-username">SuperAPI 用户名或邮箱</Label>
+                      <Label htmlFor="acc-login-username">站点用户名或邮箱</Label>
                       <Input id="acc-login-username" autoComplete="username" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} className="text-xs" required />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="acc-login-password">SuperAPI 密码</Label>
+                      <Label htmlFor="acc-login-password">站点密码</Label>
                       <Input id="acc-login-password" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="text-xs" required />
                     </div>
-                    <p className="text-xs text-muted-foreground">若原站账号启用了二次验证，需改用 Cookie 方式登录。</p>
+                    <p className="text-xs text-muted-foreground">若站点要求二次验证，后台无法代填验证码；改用长期会话凭据或有效 access_token。</p>
                   </>
                 ) : null}
-                {!cookieRefreshForm ? <div className="space-y-1.5">
-                  <Label htmlFor="acc-uid">user_id{sub2apiForm || personalAccessToken ? "（可选）" : ""}</Label>
-                  <Input id="acc-uid" value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })} className="font-data text-xs" required={!sub2apiForm && !personalAccessToken} />
-                  {personalAccessToken ? <p className="text-xs text-muted-foreground">NewAPI 权限访问令牌（nap_）用于签到需授予 wallet:write；余额查询还需 profile:read。只把令牌值填入 access_token，user_id 留空。</p> : null}
+                {!cookieRefreshForm || tokenLoginForm ? <div className="space-y-1.5">
+                  <Label htmlFor="acc-uid">user_id{sub2apiForm || personalAccessToken || !formSite?.api_user_key ? "（可选）" : ""}</Label>
+                  <Input id="acc-uid" value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })} className="font-data text-xs" required={!sub2apiForm && !personalAccessToken && Boolean(formSite?.api_user_key)} />
+                  {personalAccessToken ? <p className="text-xs text-muted-foreground">New API 个人访问令牌（nap_）自带用户身份，user_id 留空即可；签到需要 wallet:write 权限，余额查询还需 profile:read。</p> : null}
                 </div> : null}
               </>
             ) : null}
@@ -1110,6 +1173,79 @@ export function AccountsPage() {
                 </div>
               </>
             ) : null}
+
+              </div>
+
+              <aside className="rounded-2xl border border-border/70 bg-secondary/35 p-4 text-xs leading-relaxed text-muted-foreground lg:sticky lg:top-0 lg:self-start">
+                <div className="mb-3 flex items-center gap-2 font-medium text-foreground">
+                  <BookOpen className="size-4" aria-hidden="true" />
+                  {editingRef ? "登录凭据获取与更新" : "登录凭据获取说明"}
+                </div>
+                {form.kind === "token" && personalAccessToken ? (
+                  <div className="space-y-2">
+                    <p>在 AnyRouter 原站的个人访问令牌页面创建以 <code>nap_</code> 开头的令牌，将其选中的权限按签到/查询需求授予。个人令牌自带用户身份，user_id 留空。</p>
+                    <p>签到需要 <code>wallet:write</code>；余额查询需要 <code>profile:read</code>。这不是浏览器 Cookie 中的网页登录 Token。</p>
+                  </div>
+                ) : null}
+                {form.kind === "token" && !personalAccessToken ? (
+                  <div className="space-y-2">
+                    <p>这是 AnyRouter 兼容 Token。登录原站后从浏览器开发者工具的 Application / Local Storage 或 Network 请求中复制 access_token，并填写对应 user_id。</p>
+                    <p>如果凭据以 <code>nap_</code> 开头，它属于个人访问令牌，请切换为 nap_ 方式；普通 API Key/网页登录 Token 与个人令牌的权限规则不同。</p>
+                  </div>
+                ) : null}
+                {form.kind === "cookie" ? (
+                  <div className="space-y-2">
+                    <p>在原站登录后，从开发者工具 Application / Cookies 复制 <code>session</code> Cookie；再从当前账号资料取得 <code>api_user</code>（用户 ID）。只粘贴 Cookie 值，不要粘整行请求头。</p>
+                    <p>这是浏览器 Session Cookie 方式，与 Authorization Bearer Token 不同。</p>
+                  </div>
+                ) : null}
+                {form.kind === "login" ? (
+                  <div className="space-y-2">
+                    <p>填写 AgentRouter 用户名和密码。该站登录本身会触发当日签到，因此查询余额或获取密钥也会先建立登录 Session。</p>
+                    <p>若站点要求滑块验证或限流，需等待恢复后再试。</p>
+                  </div>
+                ) : null}
+                {sub2apiForm ? (
+                  <div className="space-y-2">
+                    <p>先登录 {formSite?.label} 原站，再打开开发者工具 Application / Local Storage：</p>
+                    <ul className="list-disc space-y-1 pl-4">
+                      <li><code>auth_token</code> 填到网页登录 Token。</li>
+                      <li><code>refresh_token</code> 填到 refresh_token，供自动续期。</li>
+                      <li><code>auth_user</code> 里的 <code>id</code> 填到 user_id（若需要）。</li>
+                    </ul>
+                    <p>也可填写账号密码作为 refresh token 失效后的恢复方式。</p>
+                  </div>
+                ) : null}
+                {siteAuthModeForm && form.authMode === "token" ? (
+                  <div className="space-y-2">
+                    <p>登录 {formSite?.label} 原站后，在开发者工具 Application / Local Storage 找到 <code>access_token</code>；也可在 Network 请求的 Authorization Bearer 值中复制。</p>
+                    <p>这通常是原站网页登录 Token，会过期。若站点要求用户 ID，再从 <code>auth_user.id</code>、账号资料页或 <code>/api/user/self</code> 取得。</p>
+                    <p>Cookie 里某个名为 access_token 的值仍属于网页登录 Token；它不是 <code>nap_</code> 个人访问令牌。</p>
+                  </div>
+                ) : null}
+                {siteAuthModeForm && form.authMode === "personal_token" ? (
+                  <div className="space-y-2">
+                    <p>在 {formSite?.label} 站点的用户菜单中打开「个人访问令牌 / Access Tokens」创建令牌。通常以 <code>nap_</code> 开头，自带用户身份，user_id 留空。</p>
+                    <p>New API 源码将密钥列表读取权限命名为 <code>api_key:read</code>，显示完整密钥需 <code>api_key:reveal</code>；创建/删除密钥另需 <code>api_key:write</code>。只授予你实际需要的权限。</p>
+                    <p>站点自定义版本可能采用不同权限目录；若该权限无法选择或服务器拒绝，以站点的权限目录和报错为准。</p>
+                  </div>
+                ) : null}
+                {siteAuthModeForm && form.authMode === "cookie" ? (
+                  <div className="space-y-2">
+                    <p>先在原站登录，再取得长期会话凭据：
+                      {formSite?.auth_refresh_header ? <>从浏览器请求的 <code>{formSite.auth_refresh_header}</code> 复制 SID。</> : <>从 Application / Cookies 复制 <code>{formSite?.auth_refresh_cookie}</code>。</>}
+                    </p>
+                    <p>这项长期凭据在短期 JWT 过期时用于续期，和网页登录 Token 及 New API 个人访问令牌都不同。</p>
+                  </div>
+                ) : null}
+                {siteAuthModeForm && form.authMode === "password" ? (
+                  <div className="space-y-2">
+                    <p>填写 {formSite?.label} 原站的用户名和密码。服务会在需要时重新登录；若站点要求验证码、Passkey 或二次验证，自动登录可能无法完成。</p>
+                    {cookieRefreshForm ? <p>该站还支持长期会话凭据；若登录需要额外验证，可切回 Cookie/SID 方式。</p> : null}
+                  </div>
+                ) : null}
+              </aside>
+            </div>
 
             <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="ghost" onClick={() => setForm(null)}>取消</Button>

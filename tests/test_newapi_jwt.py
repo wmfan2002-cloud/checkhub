@@ -122,6 +122,9 @@ def test_freegg_probe_reports_cookie_refresh_defaults_and_disabled_checkin(upstr
 		return {}
 
 	monkeypatch.setattr(bs, 'probe_page_protection', page)
+	async def auth(domain, impersonate='chrome131'):
+		return {}
+	monkeypatch.setattr(bs, 'probe_auth_frontend', auth)
 	out = asyncio.run(bs.probe_site({'domain': 'https://freegg.app'}))
 	assert out['success'] and out['info']['system_name'] == 'FreeGG'
 	assert out['info']['checkin_enabled'] is False and out['info']['turnstile_check'] is False
@@ -262,6 +265,67 @@ def test_password_mode_logs_in_and_persists_jwt_cookie_and_password(site, upstre
 		'password-jwt', 'password-cookie', 'password', 'demo@example.com', 'fake-password',
 	)
 	assert calls[-1]['headers']['Authorization'] == 'Bearer password-jwt'
+
+
+def test_custom_session_header_续期并保存旋转后的sid(site, upstream):
+	routes, calls = upstream
+	wududu = bs.NewapiSite(
+		id='wududu', label='Wududu', domain='https://wududu.edu.kg', api_user_key='',
+		auth_login_path='/api/user/login', auth_refresh_path='/api/user/auth/refresh',
+		auth_refresh_header='X-Auth-Session',
+	)
+	account = bs.NewapiAccountItem(name='demo', access_token='', refresh_token='old-sid', auth_mode='cookie')
+	bs.save_newapi_sites([wududu])
+	bs.save_newapi_accounts(wududu, [account])
+	routes[('GET', wududu.user_info_path)] = [Response(status=401), Response({'quota': 1500000, 'used_quota': 0})]
+	routes[('POST', wududu.auth_refresh_path)] = Response({
+		'access_token': 'rotated-jwt', 'session': {'sid': 'new-sid', 'current': True},
+	})
+
+	out = asyncio.run(bs.query_balance_newapi(wududu, account))
+
+	assert out['success'] and out['quota'] == 3
+	assert calls[1]['headers']['X-Auth-Session'] == 'old-sid'
+	assert 'Cookie' not in calls[1]['headers']
+	saved = bs.load_newapi_accounts(wududu)[0]
+	assert (saved.access_token, saved.refresh_token) == ('rotated-jwt', 'new-sid')
+
+
+def test_custom_session_header_password登录可初始化jwt和sid(site, upstream):
+	routes, calls = upstream
+	wududu = bs.NewapiSite(
+		id='wududu', label='Wududu', domain='https://wududu.edu.kg', api_user_key='',
+		auth_login_path='/api/user/login', auth_refresh_path='/api/user/auth/refresh',
+		auth_refresh_header='X-Auth-Session',
+	)
+	account = bs.NewapiAccountItem(
+		name='demo', access_token='', auth_mode='password', username='user@example.test', password='fake-password',
+	)
+	bs.save_newapi_sites([wududu])
+	bs.save_newapi_accounts(wududu, [account])
+	routes[('GET', wududu.user_info_path)] = [Response(status=401), Response({'quota': 1000000, 'used_quota': 0})]
+	routes[('POST', wududu.auth_login_path + '?turnstile=')] = Response({
+		'access_token': 'login-jwt', 'session': {'sid': 'session-sid', 'current': True},
+	})
+
+	out = asyncio.run(bs.query_balance_newapi(wududu, account))
+
+	assert out['success'] and out['quota'] == 2
+	assert calls[1]['body'] == {'username': 'user@example.test', 'password': 'fake-password'}
+	saved = bs.load_newapi_accounts(wududu)[0]
+	assert (saved.access_token, saved.refresh_token, saved.auth_mode) == ('login-jwt', 'session-sid', 'password')
+
+
+def test_expired_token_mode_does_not_try_cookie_refresh(site, upstream):
+	routes, calls = upstream
+	account = bs.NewapiAccountItem(name='token-account', access_token='expired-jwt', auth_mode='token')
+	routes[('GET', site.user_info_path)] = Response(status=401, success=False)
+	routes[('POST', site.auth_refresh_path)] = Response({'access_token': 'should-not-be-used'}, cookie='rotated-cookie')
+
+	result = asyncio.run(bs.query_balance_newapi(site, account))
+
+	assert not result['success'] and result['error'] == 'HTTP 401'
+	assert [call['method'] for call in calls] == ['GET']
 
 
 def test_password_mode_rejects_two_factor_challenge_without_checkin_post(site, upstream):
@@ -417,6 +481,9 @@ def test_probe_reports_checkin_and_cookie_configuration(site, upstream, monkeypa
 		return {}
 
 	monkeypatch.setattr(bs, 'probe_page_protection', page)
+	async def auth(domain, impersonate='chrome131'):
+		return {}
+	monkeypatch.setattr(bs, 'probe_auth_frontend', auth)
 	out = asyncio.run(bs.probe_site({'domain': site.domain}))
 	assert out['success'] and out['info']['checkin_enabled'] and not out['info']['turnstile_check']
 	assert out['info']['auth_refresh_cookie'] == 'new_api_refresh' and profiles == ['chrome']

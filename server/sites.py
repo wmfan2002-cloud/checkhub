@@ -12,11 +12,12 @@ accounts_path/state_path 根目录经 `Path(bs.__file__).parent` 解析——迁
 """
 
 import asyncio
+import re
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
@@ -44,7 +45,7 @@ class NewapiAccountItem(BaseModel):
 	access_token: str = ''
 	user_id: str = ''
 	refresh_token: str = ''
-	auth_mode: str = 'cookie'
+	auth_mode: str | None = None
 	username: str = ''
 	password: str = ''
 
@@ -76,6 +77,7 @@ class NewapiSite(BaseModel):
 	auth_login_path: str = ''
 	auth_refresh_path: str = ''
 	auth_refresh_cookie: str = ''
+	auth_refresh_header: str = ''
 	auto_checkin: bool = True
 	checkin_hour: int = Field(default=0, ge=0, le=23, strict=True, description='北京时间每日签到小时；ChatflowsAI 默认 12')
 	checkin_page_path: str = Field(default='/login', pattern=r'^/([^/?#][^?#]*)?$', description='相对签到页面路径，用于浏览器脚本与验证码求解')
@@ -215,6 +217,91 @@ async def site_patrol_scheduler():
 		await asyncio.sleep(SITE_PATROL_INTERVAL)
 
 
+async def probe_auth_frontend(domain: str, impersonate: str = 'chrome131') -> dict:
+	"""只读扫描同源前端 JS，识别 JWT refresh 路径及长期会话凭据传法。
+
+	前端资源中的认证代码只是协议线索，不等同于账号级验证；站点 owner 可关闭密码登录，
+	某个 Token 也可能缺签到写权限。扫描限制为同源、最多 8 个脚本、合计 8 MiB。
+	"""
+	import balance_server as bs
+
+	origin = urlsplit(domain)
+	origin_key = (origin.scheme, origin.hostname, origin.port)
+
+	def _scan() -> dict:
+		from curl_cffi import requests as cffi_requests
+
+		def _read_bounded(response, limit: int) -> bytes | None:
+			chunks: list[bytes] = []
+			total_bytes = 0
+			for chunk in response.iter_content(chunk_size=64 * 1024):
+				total_bytes += len(chunk)
+				if total_bytes > limit:
+					response.close()
+					return None
+				chunks.append(chunk)
+			return b''.join(chunks)
+
+		session = cffi_requests.Session(impersonate=impersonate, timeout=8)
+		headers = {'User-Agent': bs.USER_AGENT, 'Accept': 'text/html,application/javascript,*/*;q=0.8'}
+		try:
+			page = session.get(domain.rstrip('/') + '/', headers=headers, timeout=8, stream=True)
+			final = urlsplit(page.url)
+			if page.status_code != 200 or (final.scheme, final.hostname, final.port) != origin_key:
+				return {}
+			page_bytes = _read_bounded(page, 1_000_000)
+			if page_bytes is None:
+				return {}
+			html = page_bytes.decode('utf-8', errors='ignore')
+			scripts = re.findall(r'<script\b[^>]*\bsrc=["\']([^"\']+)', html, re.IGNORECASE)
+			chunks: list[str] = []
+			total = 0
+			for src in scripts[:8]:
+				url = urljoin(domain.rstrip('/') + '/', src)
+				parsed = urlsplit(url)
+				if (parsed.scheme, parsed.hostname, parsed.port) != origin_key or parsed.username or parsed.password:
+					continue
+				try:
+					asset = session.get(url, headers={'User-Agent': bs.USER_AGENT}, timeout=8, allow_redirects=False, stream=True)
+					if asset.status_code != 200:
+						continue
+					raw = _read_bounded(asset, 8 * 1024 * 1024 - total)
+					if raw is None:
+						break
+					total += len(raw)
+					chunks.append(raw.decode('utf-8', errors='ignore'))
+				except Exception:
+					continue
+		finally:
+			try:
+				session.close()
+			except Exception:
+				pass
+		text = '\n'.join(chunks)
+		if not text:
+			return {}
+		refresh_match = re.search(r'["\'](/api/[A-Za-z0-9_./-]*auth/refresh(?:\?[A-Za-z0-9_=&.-]*)?)["\']', text, re.IGNORECASE)
+		if not refresh_match:
+			return {}
+		path = refresh_match.group(1)
+		# Only treat markers near the refresh implementation as evidence for its credential.
+		near = text[max(0, refresh_match.start() - 1200):refresh_match.end() + 1800]
+		header = re.search(r'["\'](X-Auth-Session)["\']', near, re.IGNORECASE)
+		cookie = re.search(r'new_api_refresh', near, re.IGNORECASE)
+		result = {'auth_refresh_path': path}
+		if header:
+			result['auth_refresh_header'] = header.group(1)
+		elif cookie:
+			result['auth_refresh_cookie'] = 'new_api_refresh'
+		return result
+
+	try:
+		return await asyncio.get_running_loop().run_in_executor(bs._UPSTREAM_POOL, _scan)
+	except Exception as e:
+		print(f'[SITES] 认证能力静态探测失败: {type(e).__name__}')
+		return {}
+
+
 def load_newapi_accounts(site: NewapiSite) -> list[NewapiAccountItem]:
 	"""从站点自己的 accounts_file 加载账号列表"""
 	import balance_server as bs
@@ -244,7 +331,9 @@ def _newapi_headers(site: NewapiSite, account: NewapiAccountItem) -> dict:
 		'Authorization': f'Bearer {account.access_token}',
 		'Cache-Control': 'no-store',
 	}
-	if site.api_user_key:
+	# New API 个人访问令牌 nap_ 在服务端绑定用户身份；附带 new-api-user
+	# 反而可能覆盖该身份并导致签到/查询被拒绝。传统 access_token 仍需 user_id。
+	if site.api_user_key and not account.access_token.startswith('nap_'):
 		headers[site.api_user_key] = account.user_id
 	return headers
 
@@ -323,7 +412,7 @@ async def _proxied_newapi_request(site: NewapiSite, method: str, path: str, head
 async def request_newapi_account(site: NewapiSite, account: NewapiAccountItem, method: str, path: str, json_body=None):
 	import balance_server as bs
 
-	if site.auth_refresh_path:
+	if site.auth_refresh_path or (site.auth_login_path and account.auth_mode == 'password'):
 		return await newapi_jwt.request(site, account, method, path, json_body)
 	return await bs.newapi_request(site, method, path, _newapi_headers(site, account), json_body=json_body)
 
@@ -912,6 +1001,29 @@ async def probe_site(req: dict):
 	if not data.get('version'):
 		return {'success': False, 'error': '未识别为 new-api 站点（/api/status 里没有 version）'}
 	page = await bs.probe_page_protection(domain, impersonate=probe.request_impersonate) if probe.request_impersonate != 'chrome131' else await bs.probe_page_protection(domain)
+	frontend_auth = await bs.probe_auth_frontend(domain, probe.request_impersonate)
+	password_flag = data.get('password_login_enabled', data.get('PasswordLoginEnabled'))
+	if isinstance(password_flag, bool) and password_flag and not newapi_jwt.is_freegg(probe):
+		# PasswordLoginEnabled 来自站点公开 /api/status；是否有验证码、二次认证由账号登录结果决定。
+		probe.auth_login_path = probe.auth_login_path or '/api/user/login'
+	if frontend_auth.get('auth_refresh_path'):
+		probe.auth_refresh_path = frontend_auth['auth_refresh_path']
+		probe.auth_refresh_cookie = frontend_auth.get('auth_refresh_cookie', '')
+		probe.auth_refresh_header = frontend_auth.get('auth_refresh_header', '')
+	refresh_mode = (
+		'header' if probe.auth_refresh_header else
+		'cookie' if probe.auth_refresh_cookie else
+		None
+	)
+	if newapi_jwt.is_freegg(probe):
+		password_login = False
+		password_evidence = 'known-site-config'
+	elif password_flag is None:
+		password_login = bool(probe.auth_login_path)
+		password_evidence = 'known-site-config' if password_login else 'not-advertised'
+	else:
+		password_login = bool(password_flag)
+		password_evidence = 'api-status'
 	return {
 		'success': True,
 		'info': {
@@ -926,6 +1038,26 @@ async def probe_site(req: dict):
 			'auth_login_path': probe.auth_login_path,
 			'auth_refresh_path': probe.auth_refresh_path,
 			'auth_refresh_cookie': probe.auth_refresh_cookie,
+			'auth_refresh_header': probe.auth_refresh_header,
+			'auth_capabilities': {
+				'access_token': {
+					'detected': True,
+					'verified': False,
+					'note': '站点级探测无法判断单个 Token 的有效期和签到写权限；添加后需用该账号签到验证',
+				},
+				'password_login': {
+					'enabled': password_login,
+					'verified': password_evidence == 'api-status',
+					'evidence': password_evidence,
+				},
+				'persistent_refresh': {
+					'detected': bool(probe.auth_refresh_path and refresh_mode),
+					'mode': refresh_mode,
+					'path': probe.auth_refresh_path or None,
+					'credential': probe.auth_refresh_header or probe.auth_refresh_cookie or None,
+					'evidence': 'same-origin-frontend' if frontend_auth else ('known-site-config' if refresh_mode else 'not-detected'),
+				},
+			},
 			'protections': {
 				'cf_challenge': bool(page.get('cf_challenge')),
 				'aliyun_waf': bool(page.get('aliyun_waf')),

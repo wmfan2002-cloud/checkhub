@@ -127,7 +127,19 @@ export function SitesPage() {
     try {
       // 保留协议头交给后端：后端拼 domain + path 发请求，裸域名拼不出合法 URL，
       // 会被 save_sites 挡成「域名要带 http(s)://」（探测能过、添加却失败就是这么来的）
-      const input = { id: newId.trim(), label: newLabel.trim(), domain: normalizeSiteDomain(newDomain), type: newType };
+      const domain = normalizeSiteDomain(newDomain);
+      const verifiedProbe = probeResult?.domain === domain ? probeResult : null;
+      const input = {
+        id: newId.trim(), label: newLabel.trim(), domain, type: newType,
+        ...(verifiedProbe ? {
+          request_impersonate: verifiedProbe.request_impersonate,
+          checkin_page_path: verifiedProbe.checkin_page_path,
+          auth_login_path: verifiedProbe.auth_login_path,
+          auth_refresh_path: verifiedProbe.auth_refresh_path,
+          auth_refresh_cookie: verifiedProbe.auth_refresh_cookie,
+          auth_refresh_header: verifiedProbe.auth_refresh_header,
+        } : {}),
+      };
       await apiPost<SitesResponse>("/sites", { sites: [...sites, input] });
       // 本页缓存键是 ["sites", ...]，其他页面的站点列表在 ["accounts","sites"]，两处都要失效
       await queryClient.invalidateQueries({ queryKey: ["sites"] });
@@ -182,6 +194,9 @@ export function SitesPage() {
             { id: "chatflows", label: "ChatflowsAI", domain: "https://ai.chatflowsai.com", type: "chatflows" as const },
             { id: "superapi", label: "SuperAPI", domain: "https://superapi.buzz", type: "newapi" as const },
             { id: "freegg", label: "FreeGG", domain: "https://freegg.app", type: "newapi" as const },
+            { id: "wududu", label: "Wududu", domain: "https://wududu.edu.kg", type: "newapi" as const },
+            { id: "elysiver", label: "烁", domain: "https://elysiver.h-e.top", type: "newapi" as const },
+            { id: "wzw", label: "WONG 公益站", domain: "https://wzw.de5.net", type: "newapi" as const },
           ].map((preset) => (
             <Button key={preset.id} type="button" variant="secondary" size="sm" onClick={() => {
               setNewId(preset.id); setNewLabel(preset.label); setNewDomain(preset.domain); setNewType(preset.type); setProbeResult(null);
@@ -199,7 +214,7 @@ export function SitesPage() {
           </div>
           <div className="space-y-1">
             <Label htmlFor="site-domain" className="text-xs">域名（协议可省略）</Label>
-            <Input id="site-domain" value={newDomain} onChange={(e) => setNewDomain(e.target.value)} className="font-data text-xs" placeholder="api.example.com" />
+            <Input id="site-domain" value={newDomain} onChange={(e) => { setNewDomain(e.target.value); setProbeResult(null); }} className="font-data text-xs" placeholder="api.example.com" />
           </div>
           <div className="flex items-end gap-2">
             <div className="space-y-1">
@@ -235,6 +250,16 @@ export function SitesPage() {
             </p>
             {probeResult.protections ? (
               <p className="mt-1 text-muted-foreground">网络防护：{protectionText(probeResult.protections)}</p>
+            ) : null}
+            {probeResult.auth_capabilities ? (
+              <div className="mt-3 space-y-1 border-t border-border/60 pt-3 text-muted-foreground">
+                <p>认证能力（探测线索，实际权限需账号级验证）</p>
+                <p>访问令牌：{probeResult.auth_capabilities.access_token.note}</p>
+                <p>账号密码：{probeResult.auth_capabilities.password_login.enabled ? "站点公开设置显示已开启" : probeResult.auth_capabilities.password_login.evidence === "api-status" ? "站点公开设置显示未开启" : "站点未公布或未检测到"}</p>
+                <p>长期续期：{probeResult.auth_capabilities.persistent_refresh.detected
+                  ? `检测到 ${probeResult.auth_capabilities.persistent_refresh.mode === "header" ? "会话请求头" : "续期 Cookie"} ${probeResult.auth_capabilities.persistent_refresh.credential}（${probeResult.auth_capabilities.persistent_refresh.path}）`
+                  : "未从公开配置或前端代码中识别到自动续期协议；可用短期 access_token，过期后需更新"}</p>
+              </div>
             ) : null}
           </div>
         ) : null}

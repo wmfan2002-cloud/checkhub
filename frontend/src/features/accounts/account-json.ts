@@ -37,7 +37,7 @@ export interface JsonClassifyResult {
 export function classifyJsonAccounts(parsed: unknown[], sites: readonly NewapiSite[]): JsonClassifyResult {
   const siteIds = new Set(sites.map((site) => site.id));
   const webLoginSites = new Set(sites.filter((site) =>
-    site.auth_refresh_path || site.type === "sub2api" || site.type === "chatflows",
+    site.auth_refresh_path || site.auth_login_path || site.type === "sub2api" || site.type === "chatflows",
   ).map((site) => site.id));
   const token: TokenAccount[] = [];
   const cookie: CookieAccount[] = [];
@@ -65,9 +65,13 @@ export function classifyJsonAccounts(parsed: unknown[], sites: readonly NewapiSi
       site[provider].push({
         name, access_token: accessToken, user_id: str(raw.user_id),
         ...(typeof raw.refresh_token === "string" ? { refresh_token: raw.refresh_token } : {}),
-        ...(raw.auth_mode === "password" || (!raw.refresh_token && typeof raw.username === "string" && raw.username && typeof raw.password === "string" && raw.password)
-          ? { auth_mode: "password" }
-          : {}),
+        ...(raw.auth_mode === "token" || raw.auth_mode === "personal_token" || raw.auth_mode === "cookie" || raw.auth_mode === "password"
+          ? { auth_mode: raw.auth_mode === "token" && accessToken.startsWith("nap_") ? "personal_token" as const : raw.auth_mode }
+          : !raw.refresh_token && typeof raw.username === "string" && raw.username && typeof raw.password === "string" && raw.password
+            ? { auth_mode: "password" as const }
+            : accessToken.startsWith("nap_")
+              ? { auth_mode: "personal_token" as const }
+            : {}),
         ...(typeof raw.username === "string" ? { username: raw.username } : {}),
         ...(typeof raw.password === "string" ? { password: raw.password } : {}),
       });

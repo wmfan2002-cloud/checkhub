@@ -476,8 +476,9 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 | `concurrency` | integer | 否 | 10 | 本站并发数 |
 | `request_impersonate` | string | 否 | chrome131 | 请求指纹；SuperAPI/FreeGG使用当前Chrome，其他站点默认chrome131；取值 chrome131, chrome |
 | `auth_login_path` | string | 否 |  | 用户名密码登录接口；空值表示不支持账号密码自动登录 |
-| `auth_refresh_path` | string | 否 |  | 网页登录Cookie续期接口；空值表示不使用此协议 |
+| `auth_refresh_path` | string | 否 |  | 网页登录长期会话续期接口；空值表示不使用此协议 |
 | `auth_refresh_cookie` | string | 否 |  | 续期Cookie名称；凭据的值保存在账号refresh_token中 |
+| `auth_refresh_header` | string | 否 |  | 续期请求使用的专用会话请求头名称，如 `X-Auth-Session`；值同样保存在账号refresh_token中 |
 | `auto_checkin` | boolean | 否 | true | 每日自动签到开关 |
 | `auto_lottery` | boolean | 否 | false | 自动抽奖开关，Sub2API使用 |
 | `checkin_hour` | integer | 否 | 0 | 北京时间每日签到小时，整数 0~23；ChatflowsAI 默认 12；最小 0；最大 23 |
@@ -495,12 +496,12 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 | 字段 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `name` | string | 是 | 无 | 账号显示名 |
-| `access_token` | string | 否 | 空字符串 | 目标站登录凭据；Sub2API取 auth_token；密码恢复登录时可留空 |
-| `user_id` | string | 否 |  | 字符串形式的上游用户ID；Sub2API、SuperAPI与FreeGG可省略 |
+| `access_token` | string | 否 | 空字符串 | 目标站登录凭据；通用 New API 支持普通 Token 与 `nap_` 个人访问令牌；Sub2API取 auth_token；密码登录时可留空 |
+| `user_id` | string | 否 |  | 字符串形式的上游用户ID；`nap_` 令牌自带用户身份，不发送此字段；Sub2API、SuperAPI与FreeGG可省略 |
 | `refresh_token` | string | 否 |  | Sub2API刷新Token；SuperAPI/FreeGG保存 new_api_refresh Cookie的值 |
-| `auth_mode` | string | 否 | cookie | SuperAPI登录方式；FreeGG仅支持cookie续期。SuperAPI cookie用refresh_token，password用username/password |
-| `username` | string | 否 |  | Sub2API/ChatflowsAI登录邮箱；SuperAPI账密模式用户名 |
-| `password` | string | 否 |  | Sub2API/ChatflowsAI或SuperAPI的恢复登录密码 |
+| `auth_mode` | string | 否 | 自动推断 | token（网页登录 Token，不尝试切换认证）、personal_token（New API nap_个人访问令牌）、cookie（refresh_token 保存 Cookie/SID）、password（账号密码重新登录）；旧账号未指定时按可用凭据兼容处理 |
+| `username` | string | 否 |  | Sub2API/ChatflowsAI登录邮箱；New API 自定义账号密码模式用户名 |
+| `password` | string | 否 |  | Sub2API/ChatflowsAI或New API自定义密码登录的恢复密码 |
 
 ### 模型：LoginAccountItem
 
@@ -1091,6 +1092,7 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 主要返回：success、accounts（每项含 ref、success、keys 等）。
 
 - refs 必须是非空数组。refresh=false 默认使用缓存；必要时自动补取完整密钥。Sub2API 站点账号不支持本项目密钥管理。
+- 使用 New API `nap_` 个人访问令牌时，列出密钥需要 `api_key:read`，取回完整密钥需要另授 `api_key:reveal`；在本项目创建或删除密钥需要 `api_key:write`。只读取/复制完整密钥时前两项即可。普通网页登录 Token/Cookie 使用原站会话认证。
 
 ```json
 {
@@ -1871,6 +1873,7 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 主要返回：success、info。
 
 - domain 带 http(s)://，只填 origin。Sub2API / ChatflowsAI 探测的 checkin_enabled=null 表示需要导入账号后再确认。ChatflowsAI 自动识别为 type=chatflows，返回 checkin_hour=12、checkin_page_path=/checkin/。
+- New API 探测还会读 `/api/status` 的密码登录开关，并有限度扫描同源前端 JS，尝试识别长期续期路径及其 Cookie/会话头。`info.auth_capabilities` 会分别回报 access_token、password_login、persistent_refresh 及证据来源。静态线索不证明某账号凭据有效；访问令牌的过期时间与签到权限仍需用导入账号验证。未识别到长期续期时，可选择 token（过期后手动更新）或站点开放时使用 password；探测不登录、不提交签到。
 
 ```json
 {

@@ -108,6 +108,42 @@ def test_新版分页形态与旧版数组形态都能解析():
 	assert bs._parse_token_items({'items': None}) == []
 
 
+def test_NewAPI个人访问令牌列明细不发送new_api_user头(monkeypatch):
+	monkeypatch.setattr(bs, 'load_token_accounts', lambda: [
+		bs.TokenAccountItem(name='pat', access_token='nap_personal-token', user_id=''),
+	])
+
+	async def _no_waf():
+		return {}
+
+	monkeypatch.setattr(bs, '_get_waf_cookies_if_needed', _no_waf)
+	sent = {}
+
+	async def fake_request(method, url, headers, cookies=None, json_body=None):
+		sent['headers'] = headers
+		return ok({'items': [], 'total': 0})
+
+	monkeypatch.setattr(bs, 'anyrouter_request', fake_request)
+	ctx, err = asyncio.run(bs.resolve_key_ctx('token:0'))
+	assert err is None
+	asyncio.run(ctx.request('GET', '/api/token/'))
+	assert sent['headers']['Authorization'] == 'Bearer nap_personal-token'
+	assert 'new-api-user' not in sent['headers']
+
+
+def test_个人令牌权限不足时明确提示读取密钥的scope():
+	ctx = RecordingCtx({('GET', '/api/token/'): FakeResponse(status_code=403, payload={'success': False, 'message': 'scope denied'})})
+	out = asyncio.run(bs.list_account_keys(ctx))
+	assert not out['success'] and 'api_key:read' in out['error']
+
+	row = bs._token_row(newapi_token(id=41), 500000)
+	warning = asyncio.run(bs.reveal_key_values(
+		RecordingCtx({('POST', '/api/token/batch/keys'): FakeResponse(status_code=403, payload={'success': False, 'message': 'scope denied'})}),
+		[row],
+	))
+	assert warning and 'api_key:reveal' in warning
+
+
 def test_额度按站点单位换算成美元且识别脱敏():
 	row = bs._token_row(newapi_token(remain_quota=1500000, used_quota=250000), 500000)
 	assert row['remain_quota'] == 3.0 and row['used_quota'] == 0.5

@@ -160,4 +160,18 @@ await test("SuperAPI 账号密码方式仍按站点账号导入和导出", () =>
   assert.equal(inferred.buckets.site.superapi[0].auth_mode, "password");
 });
 
+await test("New API nap_ 个人令牌与 Cookie 中的网页登录 Token 分开标识", () => {
+  const site = { id: "wzw", type: "newapi" };
+  const input = [
+    { name: "browser-session", provider: "wzw", access_token: "jwt-from-browser-cookie", user_id: "12" },
+    { name: "new-api-pat", provider: "wzw", access_token: "nap_personal-token", user_id: "" },
+  ];
+  const { buckets } = classifyJsonAccounts(input, [site]);
+  assert.equal(buckets.site.wzw[0].auth_mode, undefined);
+  assert.equal(buckets.site.wzw[1].auth_mode, "personal_token");
+  assert.deepEqual(JSON.parse(serializeAccountsToJson(buckets, [site])), input.map((row, i) => ({
+    ...row, ...(i === 1 ? { auth_mode: "personal_token" } : {}),
+  })));
+});
+
 console.log(`\n${passed} 项通过${process.exitCode ? "，有失败" : ""}`);

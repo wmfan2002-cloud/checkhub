@@ -16,14 +16,14 @@
 - **用量记录**：每日 0 点快照写入 `daily_usage.json`，保留 90 天，前端展示今日用量与历史
 - **API 密钥管理**：列出 / 新建 / 删除各账号的 API Key（new-api「令牌」），完整密钥展示与批量复制，结果落缓存
 - **监控告警**：可配置间隔检查余额，低于阈值 SMTP 邮件 / Telegram / Server酱 / Bark webhook 告警（去重），签到失败可推送
-- **站点管理**：跑 new-api 的站点在 Web UI 填个域名即可接入，后端零改动；定期自动巡检，连续失联的站点自动暂停签到
+- **站点管理**：跑 new-api 的站点在 Web UI 填域名探测后接入；探测公开密码登录设置与前端长期会话续期协议，账号可选短期 Token、长期会话凭据或密码登录；定期巡检并在连续失联时暂停签到
 
 ### 支持的账号类型
 
 | 类型 | 认证方式 | 说明 |
 |---|---|---|
 | AnyRouter | access_token / `nap_` 权限令牌 / session cookie | 传统查询账号与 NewAPI 权限访问令牌均可用于签到；账号凭据由本地配置文件保存 |
-| 通用 new-api 站点 | access_token | 填域名即接入（GoRouter / TaBiAI 等同构站点） |
+| 通用 new-api 站点 | 短期 access_token / 站点长期会话凭据 / 账号密码 | 填域名探测后按站点公布的能力选择；Token 签到权限仍需账号级验证 |
 | AgentRouter | 用户名 + 密码 | 仅支持账密登录的站点；登录即签到 |
 | Sub2API（林夕公益站 / 轻享AI / 100x Labs 等） | 网页登录 Token + refresh_token 或账号密码 | 独立签到、Token 自动续期、免费/付费余额合计，见 [docs/sub2api.md](docs/sub2api.md) |
 | ChatflowsAI | 网页登录 Token + refresh_token | 独立签到服务，每天北京时间 12 点后自动领取，见 [docs/sub2api.md](docs/sub2api.md#chatflowsai-独立签到) |

@@ -65,7 +65,7 @@
 ### 通用 new-api 站点（`{site_id}` 路径参数，加站点零改代码）
 
 | GET/POST `/api/sites` | 3002/3008 | 站点清单读写 | `{sites:[NewapiSite]}` | `{success,sites}` | ✅ |
-| POST `/api/sites/probe` | 3032 | 探测域名是否 new-api | `{domain}` | `{success,info{version,system_name,checkin_enabled,turnstile_check,quota_per_unit}}` | ✅ |
+| POST `/api/sites/probe` | 3032 | 探测 new-api/Sub2API 协议、认证能力与公开防护 | `{domain}` | `{success,info{version,system_name,checkin_enabled,turnstile_check,auth_capabilities,protections}}` | ✅ |
 | GET/POST `/api/site/{id}/accounts` | 3067/3076 | 站点账号读写 | `{accounts:[{name,access_token,user_id}]}` | — | ✅ |
 | POST `/api/site/{id}/query` | 3090 | 并发查余额 `?names=`（逗号分隔，只查指定账号） | — | `{success,results,summary}` | ✅ |
 | POST `/api/site/{id}/checkin/start` | 3120 | 服务端一键签到 | — | `{success,message,status}` | ✅ |

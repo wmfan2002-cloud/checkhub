@@ -1,7 +1,7 @@
 import type { NewapiSite } from "@/types";
 
-export function usesWebLogin(site: Pick<NewapiSite, "type" | "auth_refresh_path"> | undefined): boolean {
-  return site?.type === "sub2api" || site?.type === "chatflows" || Boolean(site?.auth_refresh_path);
+export function usesWebLogin(site: Pick<NewapiSite, "type" | "auth_login_path" | "auth_refresh_path"> | undefined): boolean {
+  return site?.type === "sub2api" || site?.type === "chatflows" || Boolean(site?.auth_login_path || site?.auth_refresh_path);
 }
 
 export function isFreeggSite(site: Pick<NewapiSite, "domain"> | undefined): boolean {

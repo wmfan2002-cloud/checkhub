@@ -81,6 +81,10 @@ curl -fsS -A 'Mozilla/5.0' \
 
 常用站点 ID：`linxi`、`gogogo`、`100xlabs`、`chatflows`、`superapi`、`freegg`。运行时以 `sites.list` 为准。
 
+`sites.probe` 对 New API 会组合检查公开 `/api/status` 和同源前端脚本，以发现密码登录开关、JWT 长期续期路由以及 Cookie/会话头凭据。`info.auth_capabilities` 附证据来源；静态发现不等于账号级认证验证。短期 `access_token` 是否可签到需通过该账号验证；没有检测到 refresh 协议时，过期后需要更新 Token，或在站点允许时用账号密码重登。
+
+New API `nap_` 个人访问令牌的 API 密钥权限分为 `api_key:read`（列表）、`api_key:reveal`（查看完整密钥）和 `api_key:write`（创建/删除）。本项目密钥页会自动取全量值；若仍脱敏，检查令牌是否具备前两项。授权界面可选择的权限有限时，读取完整密钥只需授予 `api_key:read` 与 `api_key:reveal`；不要为此额外授予写权限。
+
 | 账号类型 | 主要凭据 |
 |---|---|
 | AnyRouter Token / Cookie | `access_token` / `cookies.session` |

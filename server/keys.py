@@ -185,7 +185,10 @@ async def resolve_key_ctx(ref: str) -> tuple[KeyCtx | None, str | None]:
 		}
 		if kind == 'token':
 			headers['Authorization'] = f'Bearer {account.access_token}'
-			headers[config['api_user_key']] = account.user_id
+			# New API 的 nap_ 个人访问令牌绑定用户本身。额外的用户头可能覆盖
+			# 令牌身份；普通兼容 Token 仍按历史协议发送 user_id。
+			if not account.access_token.startswith('nap_'):
+				headers[config['api_user_key']] = account.user_id
 			cookies = dict(waf)
 		else:
 			headers[config['api_user_key']] = account.api_user
@@ -328,13 +331,16 @@ async def reveal_key_values(ctx: KeyCtx, rows: list[dict], request=None) -> str 
 	if resp.status_code == 429:
 		return '站点限流（取密钥 20 次/20 分钟），请稍后再试'
 	if resp.status_code in (401, 403):
-		# 认证问题重试也没用，别掉进下面「没有 batch 端点」的逐个取兜底（tb0 实测：
-		# access_token 失效时 batch 与逐个全 401，最后报成「N 个密钥未取到完整值」，看不出根因）
+		# 认证/权限问题重试也没用，别掉进逐个取兜底。New API 最新 access-token
+		# scope 对 batch 和逐个揭示接口都要求 api_key:reveal。
 		try:
-			msg = resp.json().get('message') or f'HTTP {resp.status_code}'
+			payload = resp.json() or {}
+			msg = payload.get('message') or payload.get('error') or f'HTTP {resp.status_code}'
 		except Exception:
 			msg = f'HTTP {resp.status_code}'
-		return f'取完整密钥失败：{msg}（该账号的 access_token 可能已失效，请更新后重试）'
+		if resp.status_code == 403:
+			return f'取完整密钥被拒绝（{msg}）。若使用 New API nap_ 个人访问令牌，请授予 api_key:reveal；读取列表还需 api_key:read。'
+		return f'取完整密钥失败：{msg}（该账号的 Token 可能已失效，请更新后重试）'
 	if resp.status_code == 200:
 		try:
 			data = resp.json()
@@ -403,13 +409,16 @@ async def list_account_keys(ctx: KeyCtx, refresh: bool = False, reveal: bool = T
 	except Exception as e:
 		return {**base, 'success': False, 'error': f'{type(e).__name__}: {e}'[:150]}
 	if resp.status_code != 200:
+		if resp.status_code == 403:
+			return {**base, 'success': False, 'error': 'HTTP 403；若使用 New API nap_ 个人访问令牌，请授予 api_key:read'}
 		return {**base, 'success': False, 'error': f'HTTP {resp.status_code}'}
 	try:
 		data = resp.json()
 	except Exception:
 		return {**base, 'success': False, 'error': '响应不是 JSON（可能被拦截）'}
 	if not data.get('success'):
-		return {**base, 'success': False, 'error': data.get('message') or 'Unknown'}
+		message = data.get('message') or 'Unknown'
+		return {**base, 'success': False, 'error': message}
 
 	payload = data.get('data')
 	items = _parse_token_items(payload)
@@ -581,6 +590,8 @@ async def keys_create(req: dict):
 	except Exception as e:
 		return {'success': False, 'error': f'{type(e).__name__}: {e}'[:150]}
 	if resp.status_code != 200:
+		if resp.status_code == 403:
+			return {'success': False, 'error': 'HTTP 403；若使用 New API nap_ 个人访问令牌，请授予 api_key:write'}
 		return {'success': False, 'error': f'HTTP {resp.status_code}'}
 	try:
 		data = resp.json()
@@ -609,6 +620,8 @@ async def keys_delete(req: dict):
 	except Exception as e:
 		return {'success': False, 'error': f'{type(e).__name__}: {e}'[:150]}
 	if resp.status_code != 200:
+		if resp.status_code == 403:
+			return {'success': False, 'error': 'HTTP 403；若使用 New API nap_ 个人访问令牌，请授予 api_key:write'}
 		return {'success': False, 'error': f'HTTP {resp.status_code}'}
 	try:
 		data = resp.json()

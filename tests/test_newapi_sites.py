@@ -113,6 +113,15 @@ def test_请求头带bearer与站点自定义的user键(sandbox):
 	assert h['Referer'] == 'https://tabitoken.com/console'
 
 
+def test_个人访问令牌不附加用户头但传统token仍发送用户头(sandbox):
+	s = site(api_user_key='new-api-user')
+	pat = bs._newapi_headers(s, bs.NewapiAccountItem(name='pat', access_token='nap_personal-token'))
+	legacy = bs._newapi_headers(s, bs.NewapiAccountItem(name='legacy', access_token='legacy-token', user_id='42'))
+	assert pat['Authorization'] == 'Bearer nap_personal-token'
+	assert 'new-api-user' not in pat
+	assert legacy['new-api-user'] == '42'
+
+
 def test_请求打到站点自己的域名(sandbox, monkeypatch):
 	seen = {}
 
@@ -408,9 +417,82 @@ def test_探测newapi站点回传版本与turnstile(sandbox, monkeypatch):
 		)
 
 	monkeypatch.setattr(bs, 'newapi_request', fake_request)
+	async def fake_page(domain, impersonate='chrome131'):
+		return {}
+	async def fake_auth(domain, impersonate='chrome131'):
+		return {}
+	monkeypatch.setattr(bs, 'probe_page_protection', fake_page)
+	monkeypatch.setattr(bs, 'probe_auth_frontend', fake_auth)
 	out = asyncio.run(bs.probe_site({'domain': 'https://tabitoken.com/'}))
 	assert out['success'] is True
 	assert out['info']['system_name'] == 'TaBiAI' and out['info']['turnstile_check'] is True
+	assert out['info']['auth_capabilities']['access_token']['verified'] is False
+	assert out['info']['auth_capabilities']['persistent_refresh']['detected'] is False
+
+
+def test_前端静态探测识别会话头续期并限制同源(sandbox, monkeypatch):
+	from curl_cffi import requests as cffi_requests
+
+	calls = []
+
+	class Response:
+		status_code = 200
+		url = 'https://probe.example/'
+		content = b'<script src="/assets/main.js"></script><script src="https://evil.example/x.js"></script>'
+		text = content.decode()
+		def iter_content(self, chunk_size):
+			yield self.content
+		def close(self):
+			pass
+
+	class Asset(Response):
+		url = 'https://probe.example/assets/main.js'
+		content = b'async function refresh(){ return api.post("/api/user/auth/refresh", void 0, {headers: {"X-Auth-Session": sid}}) }'
+		text = content.decode()
+
+	class Session:
+		def __init__(self, **kwargs):
+			pass
+		def get(self, url, **kwargs):
+			calls.append(url)
+			return Response() if url.endswith('/') else Asset()
+		def close(self):
+			pass
+
+	monkeypatch.setattr(cffi_requests, 'Session', Session)
+	result = asyncio.run(bs.probe_auth_frontend('https://probe.example'))
+	assert result == {
+		'auth_refresh_path': '/api/user/auth/refresh',
+		'auth_refresh_header': 'X-Auth-Session',
+	}
+	assert calls == ['https://probe.example/', 'https://probe.example/assets/main.js']
+
+
+def test_探测读取密码登录并识别自定义长期会话头(sandbox, monkeypatch):
+	async def fake_request(s_, method, path, headers, json_body=None):
+		return FakeResponse(payload={'data': {
+			'version': 'custom-v1', 'system_name': 'Wududu', 'checkin_enabled': True,
+			'turnstile_check': False, 'password_login_enabled': True,
+		}})
+
+	async def fake_page(domain, impersonate='chrome131'):
+		return {'http_status': 200}
+
+	async def fake_auth(domain, impersonate='chrome131'):
+		return {'auth_refresh_path': '/api/user/auth/refresh', 'auth_refresh_header': 'X-Auth-Session'}
+
+	monkeypatch.setattr(bs, 'newapi_request', fake_request)
+	monkeypatch.setattr(bs, 'probe_page_protection', fake_page)
+	monkeypatch.setattr(bs, 'probe_auth_frontend', fake_auth)
+	out = asyncio.run(bs.probe_site({'domain': 'https://wududu.edu.kg'}))
+	assert out['success']
+	assert out['info']['auth_login_path'] == '/api/user/login'
+	assert out['info']['auth_refresh_path'] == '/api/user/auth/refresh'
+	assert out['info']['auth_refresh_header'] == 'X-Auth-Session'
+	assert out['info']['auth_capabilities']['password_login'] == {
+		'enabled': True, 'verified': True, 'evidence': 'api-status',
+	}
+	assert out['info']['auth_capabilities']['persistent_refresh']['mode'] == 'header'
 
 
 def test_探测拒绝裸域名(sandbox):
