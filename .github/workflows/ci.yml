@@ -13,10 +13,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
       - name: 安装依赖
-        run: pip install fastapi uvicorn "curl-cffi>=0.15" pytest
+        run: uv sync --locked --all-groups
       - name: 后端测试（全离线，不发上游请求）
-        run: python -m pytest tests/ -q --ignore=tests/test_waf.py
+        run: uv run --locked python -m pytest tests/ -q --ignore=tests/test_waf.py
 
   frontend:
     runs-on: ubuntu-latest
