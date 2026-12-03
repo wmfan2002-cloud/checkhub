@@ -76,7 +76,7 @@ def test_anyrouter_daily_state_machine_includes_cookie_and_token_accounts(monkey
 		return {'acw_tc': 'waf'}
 
 	monkeypatch.setattr(bs, 'anyrouter_checkin_state', state)
-	monkeypatch.setattr(bs, 'load_cookie_accounts', lambda: [cookie_account])
+	monkeypatch.setattr(cookies, 'load_cookie_accounts', lambda: [cookie_account])
 	monkeypatch.setattr(bs, 'load_token_accounts', lambda: [token_account])
 	monkeypatch.setattr(bs, '_get_waf_cookies_if_needed', get_waf)
 	monkeypatch.setattr(bs, 'sign_in', fake_sign_in)
