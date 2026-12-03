@@ -11,7 +11,7 @@ import { ErrorState, LoadingState } from "@/shared/components/data-state";
 import { KpiCard } from "@/shared/components/kpi-card";
 import { cn } from "@/shared/lib/cn";
 import { siteDotClass } from "@/shared/lib/site-color";
-import { isFreeggSite, siteCheckinPage } from "@/features/sites/site-protocol";
+import { isFreeggSite, isMengmaSite, siteCheckinPage } from "@/features/sites/site-protocol";
 import type { CheckinAccountStatus, CheckinResult, NewapiSite, SiteAccount } from "@/types";
 
 import { LotteryPanel } from "@/features/checkin/lottery-panel";
@@ -579,7 +579,9 @@ export function CheckinPage() {
                   checked={Boolean(settings[`${site.id}_auto`])}
                   onCheckedChange={(next) => void toggleSetting({ [`${site.id}_auto`]: next }, next ? `已开启 ${site.label} 自动签到` : `已关闭 ${site.label} 自动签到`)}
                   hint={
-                    isFreeggSite(site)
+                    isMengmaSite(site)
+                      ? `按账号设置的北京时间签到（默认 ${defaultCheckinTime}）；盲盒自动开盒只使用签到赠送次数，不扣账户余额`
+                      : isFreeggSite(site)
                       ? `按账号设置的北京时间访问 /profile（默认 ${defaultCheckinTime}）；余额增长才确认签到成功，无需打码平台，网页登录 Cookie 自动续期，相同时间自动错开分批`
                       : site.type === "chatflows"
                       ? `按账号设置的北京时间签到（默认 ${defaultCheckinTime}）；网页登录 Token 可自动续期，相同时间自动错开分批`

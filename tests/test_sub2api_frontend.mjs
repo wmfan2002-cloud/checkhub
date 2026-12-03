@@ -5,7 +5,7 @@ import vm from "node:vm";
 const { buildBookmarklet } = await import(new URL("../frontend/src/features/sites/build-bookmarklet.ts", import.meta.url).href);
 const { buildSiteScript } = await import(new URL("../frontend/src/features/checkin/build-site-script.ts", import.meta.url).href);
 const { classifyJsonAccounts, serializeAccountsToJson } = await import(new URL("../frontend/src/features/accounts/account-json.ts", import.meta.url).href);
-const { isFreeggSite, usesWebLogin, siteCheckinPage } = await import(new URL("../frontend/src/features/sites/site-protocol.ts", import.meta.url).href);
+const { isFreeggSite, isMengmaSite, usesWebLogin, siteCheckinPage } = await import(new URL("../frontend/src/features/sites/site-protocol.ts", import.meta.url).href);
 const { finishedSummary } = await import(new URL("../frontend/src/features/checkin/checkin-format.ts", import.meta.url).href);
 
 let passed = 0;
@@ -168,6 +168,14 @@ await test("FreeGG Cookie 账号支持空 JWT 导入、导出且归属站点", (
   assert.equal(isFreeggSite(site), true);
   assert.equal(siteCheckinPage(site), "https://freegg.app/profile");
   assert.deepEqual(JSON.parse(serializeAccountsToJson(buckets, [site])), [input[0]]);
+});
+
+await test("MengMa AI 站点使用自定义签到页且仍按 Sub2API 网页账号处理", () => {
+  const site = { id: "mengmaai", type: "sub2api", domain: "https://mengmaai.pro", checkin_page_path: "/checkin" };
+  assert.equal(isMengmaSite(site), true);
+  assert.equal(usesWebLogin(site), true);
+  assert.equal(siteCheckinPage(site), "https://mengmaai.pro/checkin");
+  assert.equal(isMengmaSite({ domain: "https://example.com" }), false);
 });
 
 await test("SuperAPI 账号密码方式仍按站点账号导入和导出", () => {

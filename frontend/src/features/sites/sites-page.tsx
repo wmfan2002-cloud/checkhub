@@ -134,6 +134,8 @@ export function SitesPage() {
         ...(verifiedProbe ? {
           request_impersonate: verifiedProbe.request_impersonate,
           checkin_page_path: verifiedProbe.checkin_page_path,
+          checkin_status_path: verifiedProbe.checkin_status_path,
+          lottery_supported: verifiedProbe.lottery_supported,
           auth_login_path: verifiedProbe.auth_login_path,
           auth_refresh_path: verifiedProbe.auth_refresh_path,
           auth_refresh_cookie: verifiedProbe.auth_refresh_cookie,
@@ -189,6 +191,7 @@ export function SitesPage() {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">快速填入</span>
           {[
+            { id: "mengmaai", label: "MengMa AI", domain: "https://mengmaai.pro", type: "sub2api" as const },
             { id: "linxi", label: "林夕公益站", domain: "https://k40.shengqainbang.cn", type: "sub2api" as const },
             { id: "100xlabs", label: "100x Labs", domain: "https://sub.100xlabs.space", type: "sub2api" as const },
             { id: "chatflows", label: "ChatflowsAI", domain: "https://ai.chatflowsai.com", type: "chatflows" as const },

@@ -472,6 +472,7 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 | `accent` | string | 否 | orange | 兼容旧前端的主题字段 |
 | `user_info_path` | string | 否 | /api/user/self | 上游账号信息接口 |
 | `sign_in_path` | string | 否 | /api/user/checkin | 上游签到接口 |
+| `checkin_status_path` | string | 否 | 空 | 独立签到状态接口；为空时按站点协议生成 |
 | `status_path` | string | 否 | /api/status | 上游公开状态/设置接口 |
 | `api_user_key` | string | 否 | new-api-user | new-api用户ID请求头名 |
 | `quota_per_unit` | integer | 否 | 500000 | 上游配额/美元换算 |
@@ -491,7 +492,7 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 | `accounts_file` | string | 否 |  | 兼容旧账号文件名；空值用站点ID默认 |
 | `state_file` | string | 否 |  | 兼容旧签到文件名；空值用站点ID默认 |
 
-上表路径/配额默认值是 newapi 协议。新建 `type="sub2api"` 且未显式填路径/单位时，自动改为 user_info_path=/api/v1/auth/me、sign_in_path=/api/v1/check-in、status_path=/api/v1/settings/public、api_user_key为空、quota_per_unit=1、concurrency=3、checkin_page_path=/check-in。新建 `type="chatflows"` 复用 Sub2API 登录/余额默认值，签到改为 sign_in_path=/api/checkin、checkin_page_path=/checkin/、checkin_hour=12。SuperAPI使用type=newapi，域名为https://superapi.buzz时自动设置request_impersonate=chrome、api_user_key为空、auth_login_path=/api/user/login、auth_refresh_path=/api/user/auth/refresh、auth_refresh_cookie=new_api_refresh。FreeGG使用type=newapi，域名为https://freegg.app时自动设置request_impersonate=chrome、api_user_key为空、auth_login_path为空（仅Cookie续期）、auth_refresh_path=/api/user/auth/refresh、auth_refresh_cookie=new_api_refresh、checkin_page_path=/profile、auto_checkin=true。已有站点改协议时保留/调整完整配置。
+上表路径/配额默认值是 newapi 协议。新建 `type="sub2api"` 且未显式填路径/单位时，自动改为 user_info_path=/api/v1/auth/me、sign_in_path=/api/v1/check-in、status_path=/api/v1/settings/public、api_user_key为空、quota_per_unit=1、concurrency=3、checkin_page_path=/check-in。MengMa AI (`mengmaai.pro`) 使用 Sub2API 登录/余额接口，但签到状态、签到和盲盒走独立接口。新建 `type="chatflows"` 复用 Sub2API 登录/余额默认值，签到改为 sign_in_path=/api/checkin、checkin_page_path=/checkin/、checkin_hour=12。SuperAPI使用type=newapi，域名为https://superapi.buzz时自动设置request_impersonate=chrome、api_user_key为空、auth_login_path=/api/user/login、auth_refresh_path=/api/user/auth/refresh、auth_refresh_cookie=new_api_refresh。FreeGG使用type=newapi，域名为https://freegg.app时自动设置request_impersonate=chrome、api_user_key为空、auth_login_path为空（仅Cookie续期）、auth_refresh_path=/api/user/auth/refresh、auth_refresh_cookie=new_api_refresh、checkin_page_path=/profile、auto_checkin=true。已有站点改协议时保留/调整完整配置。
 
 ### 模型：NewapiAccountItem
 

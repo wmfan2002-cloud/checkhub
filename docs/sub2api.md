@@ -5,11 +5,16 @@
 
 | 站点 | 配置类型 | 签到页面 | 默认自动签到时间（北京时间） |
 |---|---|---|---|
+| MengMa AI | `sub2api` | `/checkin` | 每天 0 点后 |
 | 林夕公益站 / 100x Labs | `sub2api` | `/check-in` | 每天 0 点后 |
 | ChatflowsAI | `chatflows` | `https://ai.chatflowsai.com/checkin/` | 每天 12 点后 |
 
 在「站点管理」使用快速填入按钮，或填写域名并选择 **Sub2API / ChatflowsAI**。探测会自动识别协议。
 在「账号管理」添加「站点账号」，选择相应站点，填写网页登录 Token。也可通过采集书签导入。
+
+MengMa AI 仍使用 Sub2API 网页登录与余额接口，但签到和盲盒使用独立路由；接入时使用站点管理的
+「MengMa AI」快速填入。项目自动检查 `/api/v1/checkin/status`，签到调用空体 POST
+`/api/v1/checkin/checkin`，盲盒调用空体 POST `/api/v1/checkin/draw`。
 
 ## 导入账号
 
@@ -41,6 +46,9 @@ AnyRouter 与普通站点的自动任务最多每批启动 5 个账号，相邻�
 AgentRouter 继续沿用其账号间隔设置。新增账号和服务重启时，会补执行当前周期内计划时间已到的账号。
 同周期已经完成的账号不会重复启动。
 签到前读取 `/api/v1/check-in/status`，已签账号直接跳过，不消费验证码。
+
+MengMa AI 签到本身会向余额发放随机奖励与盲盒次数。签到中心的盲盒自动开关默认关闭；开启后
+每分钟检查一次可用的签到赠送次数，开盒只消耗次数，不扣余额。单次请求超时会记为待确认并停止该账号的自动重试，避免不支持幂等键的盲盒接口重复扣次数。
 
 是否需要 Turnstile 以账号的 `turnstile_required` 为准。需要验证时可以在设置页配置现有
 打码平台，让服务器自动签到；也可以生成浏览器脚本，在目标站 `/check-in` 页完成验证，

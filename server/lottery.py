@@ -41,8 +41,12 @@ def _site(site_id: str):
 
 
 def _settings(site) -> dict:
+	blindbox = sub2api.is_mengma(site)
 	return {
-		'enabled': site.auto_lottery, 'strategy': 'bonus_then_free', 'boost': False,
+		'enabled': site.auto_lottery,
+		'mode': 'blindbox' if blindbox else 'credit_lottery',
+		'strategy': 'checkin_chances' if blindbox else 'bonus_then_free',
+		'boost': False,
 		'max_daily_draws': site.lottery_max_draws, 'free_reserve': site.lottery_free_reserve,
 		'schedule_hour': site.lottery_hour,
 	}
@@ -52,7 +56,9 @@ def _period(hour: int, now: datetime | None = None) -> str:
 	return ((now or datetime.now()) - timedelta(hours=hour)).strftime('%Y-%m-%d')
 
 
-def _next_run(site, now: datetime | None = None) -> str:
+def _next_run(site, now: datetime | None = None) -> str | None:
+	if sub2api.is_mengma(site):
+		return None  # Scan for earned chances; there is no fixed draw time.
 	now = now or datetime.now().astimezone()
 	at = now.replace(hour=site.lottery_hour, minute=0, second=10, microsecond=0)
 	if at <= now:
@@ -123,10 +129,17 @@ def choose_cost(status: dict, site) -> tuple[str | None, str]:
 
 
 async def upstream_status(site, account) -> dict:
+	if sub2api.is_mengma(site):
+		return sub2api.response_data(await sub2api.request_sub2api(
+			site, account, 'GET', '/api/v1/checkin/status',
+		))
 	return sub2api.response_data(await sub2api.request_sub2api(site, account, 'GET', '/api/v1/lottery/status'))
 
 
 async def upstream_history(site, account, page: int = 1, page_size: int = 20) -> dict:
+	if sub2api.is_mengma(site):
+		data = await upstream_status(site, account)
+		return {'draws': data.get('draws') or [], 'state': data.get('state') or {}}
 	resp = await sub2api.request_sub2api(
 		site, account, 'GET', f'/api/v1/lottery/draws?page={page}&page_size={page_size}',
 	)
@@ -139,7 +152,7 @@ def _account_state(previous: dict | None, period: str) -> dict:
 	return {
 		'period': period, 'status': 'pending', 'message': '等待抽奖', 'draws': 0,
 		'bonus_used': 0, 'free_spent': 0.0, 'paid_won': 0.0, 'free_won': 0.0,
-		'results': [], 'received_ids': [], 'pending': None,
+		'chance_used': 0, 'results': [], 'received_ids': [], 'pending': None,
 	}
 
 
@@ -172,6 +185,105 @@ def _accept_draw(entry: dict, data: dict) -> dict:
 	return draw
 
 
+def _accept_mengma_draw(entry: dict, data: dict) -> dict:
+	"""Record a MengMa blind-box result; the endpoint spends one earned chance, never balance."""
+	draw = data.get('draw')
+	if not isinstance(draw, dict) or not isinstance(draw.get('prize_type'), str):
+		raise ValueError('盲盒响应缺少 draw.prize_type，保留请求等待核对')
+	prize_type = draw['prize_type']
+	if prize_type == 'balance':
+		amount = float(_decimal(draw.get('amount')))
+	else:
+		amount = 0.0
+	draw_id = draw.get('id')
+	dedupe_id = str(draw_id) if draw_id is not None else uuid4().hex
+	if dedupe_id not in entry['received_ids']:
+		entry['draws'] += 1
+		entry['chance_used'] = entry.get('chance_used', 0) + 1
+		if prize_type == 'balance':
+			entry['paid_won'] = round(entry['paid_won'] + amount, 6)
+		entry['received_ids'].append(dedupe_id)
+		entry['received_ids'] = entry['received_ids'][-200:]
+		entry['results'].append({
+			'id': dedupe_id, 'cost_type': 'chance', 'prize_type': prize_type,
+			'prize_name': str(draw.get('prize_name') or '')[:120], 'amount': amount,
+			'status': draw.get('status'),
+		})
+		entry['results'] = entry['results'][-100:]
+	entry['pending'] = None
+	return draw
+
+
+def _mengma_chances(status: dict) -> int:
+	state = status.get('state') or {}
+	try:
+		return max(0, int(state.get('chances') or 0))
+	except (TypeError, ValueError):
+		raise ValueError('签到状态中的 state.chances 不是有效次数') from None
+
+
+async def _run_mengma_account(site, account, entry: dict, period: str, trigger: str, state: dict) -> None:
+	"""Open only chances already granted by check-in. Ambiguous POSTs are never retried."""
+	import balance_server as bs
+
+	if entry.get('pending'):
+		entry.update(status='uncertain', message='盲盒请求结果未确认；核对站点记录后再清理待确认请求')
+		return
+	max_draws = max(0, site.lottery_max_draws - int(entry.get('draws') or 0))
+	if max_draws == 0:
+		entry.update(status='done', message='已达到本周期的项目开盒上限')
+		return
+
+	for _ in range(max_draws):
+		if state.get('stop_requested'):
+			entry.update(status='stopped', message='已停止开盲盒')
+			return
+		current = bs.get_newapi_site(site.id)
+		if current is None or current.domain != site.domain or (trigger == 'auto' and not current.auto_lottery):
+			entry.update(status='stopped', message='站点配置已改变或自动盲盒已关闭')
+			return
+		status = await upstream_status(site, account)
+		config = status.get('config') or {}
+		if not config.get('enabled') or not config.get('lottery_enabled'):
+			entry.update(status='skipped', message='站点未开启签到或盲盒活动')
+			return
+		chances = _mengma_chances(status)
+		if chances < 1:
+			entry.update(status='done' if entry.get('draws') else 'skipped', message='没有可用的签到赠送盲盒次数')
+			return
+
+		pending = {
+			'period': period, 'kind': 'blindbox', 'chance_count_before': chances,
+			'created_at': datetime.now().isoformat(timespec='seconds'),
+		}
+		entry['pending'] = pending
+		entry['status'] = 'running'
+		save_state(site, state)
+		resp = await sub2api.request_sub2api(
+			site, account, 'POST', '/api/v1/checkin/draw',
+		)
+		if 400 <= resp.status_code < 500:
+			entry['pending'] = None
+		if resp.status_code == 200:
+			try:
+				if resp.json().get('code') not in (0, '0'):
+					entry['pending'] = None
+			except Exception:
+				pass
+		data = sub2api.response_data(resp)
+		draw = _accept_mengma_draw(entry, data)
+		name = str(draw.get('prize_name') or '未中奖')
+		if draw.get('prize_type') == 'balance':
+			message = f'盲盒第 {entry["draws"]} 次：{name}，余额 +${float(draw.get("amount", 0)):g}'
+		else:
+			message = f'盲盒第 {entry["draws"]} 次：{name}，未获得余额'
+		entry.update(status='running', message=message)
+		_log(site, state, f'{account.name}: {message}')
+		await asyncio.sleep(0.3)
+
+	entry.update(status='done', message=f'已开启 {entry["draws"]} 次盲盒')
+
+
 async def run_lottery(site, trigger: str = 'manual'):
 	import balance_server as bs
 
@@ -187,53 +299,61 @@ async def run_lottery(site, trigger: str = 'manual'):
 	accounts = bs.load_newapi_accounts(site)
 	state['accounts'] = {a.name: _account_state(state['accounts'].get(a.name), period) for a in accounts}
 	try:
-		_log(site, state, f'开始抽奖（{trigger}），共 {len(accounts)} 个账号，赠券优先，之后使用免费额度')
+		start_message = (
+			f'开始自动开盲盒（{trigger}），共 {len(accounts)} 个账号；只使用签到赠送的次数'
+			if sub2api.is_mengma(site) else
+			f'开始抽奖（{trigger}），共 {len(accounts)} 个账号，赠券优先，之后使用免费额度'
+		)
+		_log(site, state, start_message)
 		for account in accounts:
 			entry = state['accounts'][account.name]
 			try:
-				for _ in range(site.lottery_max_draws + 1):
-					if state['stop_requested']:
-						entry.update(status='stopped', message='已停止抽奖')
-						break
-					current = bs.get_newapi_site(site.id)
-					if current is None or current.domain != site.domain or (trigger == 'auto' and not current.auto_lottery):
-						entry.update(status='stopped', message='站点配置已改变或自动抽奖已关闭')
-						break
-					pending = entry.get('pending')
-					if pending and pending.get('period') != period:
-						raise ValueError('上一抽奖周期有未确认请求，请先核对抽奖历史后清理待确认状态')
-					if not pending:
-						status = await upstream_status(site, account)
-						entry['last_upstream'] = {k: status.get(k) for k in ['today_draws', 'today_remaining', 'bonus_draws', 'free_balance', 'balance', 'quota_reset_hour', 'unavailable_reason', 'costs']}
-						cost_type, reason = choose_cost(status, current)
-						if not cost_type:
-							entry.update(status='done' if entry['draws'] else 'skipped', message=reason)
-							break
-						pending = {'period': period, 'cost_type': cost_type, 'idempotency_key': uuid4().hex, 'created_at': datetime.now().isoformat(timespec='seconds')}
-						entry['pending'] = pending
-						entry['status'] = 'running'
-						save_state(site, state)
-					if state['stop_requested']:
-						entry['pending'] = None
-						entry.update(status='stopped', message='已停止抽奖')
-						break
-					resp = await sub2api.request_sub2api(site, account, 'POST', '/api/v1/lottery', json_body={
-						'cost_type': pending['cost_type'], 'idempotency_key': pending['idempotency_key'], 'boost': False,
-					})
-					# 明确的请求拒绝没有扣费；超时、5xx 或无法解析的应答保留待确认请求。
-					if 400 <= resp.status_code < 500:
-						entry['pending'] = None
-					elif resp.status_code == 200:
-						try:
-							if resp.json().get('code') not in (0, '0'):
-								entry['pending'] = None
-						except Exception:
-							pass
-					draw = _accept_draw(entry, sub2api.response_data(resp))
-					_log(site, state, f'{account.name}: 第 {entry["draws"]} 抽，使用 {"赠券" if draw["cost_type"] == "bonus" else "免费额度"}，奖励 {draw.get("prize_type", "none")} {draw.get("prize_amount_actual", draw.get("prize_amount", 0))}')
-					await asyncio.sleep(0.3)
+				if sub2api.is_mengma(site):
+					await _run_mengma_account(site, account, entry, period, trigger, state)
 				else:
-					entry.update(status='done', message='已完成本轮抽奖')
+					for _ in range(site.lottery_max_draws + 1):
+						if state['stop_requested']:
+							entry.update(status='stopped', message='已停止抽奖')
+							break
+						current = bs.get_newapi_site(site.id)
+						if current is None or current.domain != site.domain or (trigger == 'auto' and not current.auto_lottery):
+							entry.update(status='stopped', message='站点配置已改变或自动抽奖已关闭')
+							break
+						pending = entry.get('pending')
+						if pending and pending.get('period') != period:
+							raise ValueError('上一抽奖周期有未确认请求，请先核对抽奖历史后清理待确认状态')
+						if not pending:
+							status = await upstream_status(site, account)
+							entry['last_upstream'] = {k: status.get(k) for k in ['today_draws', 'today_remaining', 'bonus_draws', 'free_balance', 'balance', 'quota_reset_hour', 'unavailable_reason', 'costs']}
+							cost_type, reason = choose_cost(status, current)
+							if not cost_type:
+								entry.update(status='done' if entry['draws'] else 'skipped', message=reason)
+								break
+							pending = {'period': period, 'cost_type': cost_type, 'idempotency_key': uuid4().hex, 'created_at': datetime.now().isoformat(timespec='seconds')}
+							entry['pending'] = pending
+							entry['status'] = 'running'
+							save_state(site, state)
+						if state['stop_requested']:
+							entry['pending'] = None
+							entry.update(status='stopped', message='已停止抽奖')
+							break
+						resp = await sub2api.request_sub2api(site, account, 'POST', '/api/v1/lottery', json_body={
+							'cost_type': pending['cost_type'], 'idempotency_key': pending['idempotency_key'], 'boost': False,
+						})
+						# 明确的请求拒绝没有扣费；超时、5xx 或无法解析的应答保留待确认请求。
+						if 400 <= resp.status_code < 500:
+							entry['pending'] = None
+						elif resp.status_code == 200:
+							try:
+								if resp.json().get('code') not in (0, '0'):
+									entry['pending'] = None
+							except Exception:
+								pass
+						draw = _accept_draw(entry, sub2api.response_data(resp))
+						_log(site, state, f'{account.name}: 第 {entry["draws"]} 抽，使用 {"赠券" if draw["cost_type"] == "bonus" else "免费额度"}，奖励 {draw.get("prize_type", "none")} {draw.get("prize_amount_actual", draw.get("prize_amount", 0))}')
+						await asyncio.sleep(0.3)
+					else:
+						entry.update(status='done', message='已完成本轮抽奖')
 				if entry['draws']:
 					balance = await bs.query_balance_newapi(site, account)
 					if balance.get('success'):
@@ -248,7 +368,10 @@ async def run_lottery(site, trigger: str = 'manual'):
 		state['next_run_at'] = _next_run(site)
 		if trigger == 'auto' and any(a['status'] in ('failed', 'uncertain') for a in state['accounts'].values()):
 			state['retry_at'] = (datetime.now() + timedelta(minutes=15)).isoformat(timespec='seconds')
-		_log(site, state, f'抽奖结束，累计抽 {sum(a["draws"] for a in state["accounts"].values())} 次，获得付费额度 {sum(a["paid_won"] for a in state["accounts"].values()):g}')
+		if sub2api.is_mengma(site):
+			_log(site, state, f'盲盒结束，累计开启 {sum(a["draws"] for a in state["accounts"].values())} 次，获得余额 {sum(a["paid_won"] for a in state["accounts"].values()):g}')
+		else:
+			_log(site, state, f'抽奖结束，累计抽 {sum(a["draws"] for a in state["accounts"].values())} 次，获得付费额度 {sum(a["paid_won"] for a in state["accounts"].values()):g}')
 
 
 def start_lottery(site, trigger: str = 'manual') -> bool:
@@ -268,6 +391,19 @@ def start_lottery(site, trigger: str = 'manual') -> bool:
 	return True
 
 
+async def _mengma_has_earned_chances(site, account, entry: dict) -> bool:
+	"""Poll MengMa's free chance balance so custom account check-in times are supported."""
+	if entry.get('pending') or int(entry.get('draws') or 0) >= site.lottery_max_draws:
+		return False
+	try:
+		status = await upstream_status(site, account)
+		config = status.get('config') or {}
+		return bool(config.get('enabled') and config.get('lottery_enabled') and _mengma_chances(status) > 0)
+	except Exception as e:
+		print(f'[{site.id.upper()} LOTTERY] 盲盒次数检查失败: {type(e).__name__}: {str(e)[:160]}')
+		return False
+
+
 async def lottery_scheduler():
 	import balance_server as bs
 
@@ -280,6 +416,21 @@ async def lottery_scheduler():
 					continue
 				try:
 					state = load_state(site)
+					if sub2api.is_mengma(site):
+						if state['running']:
+							continue
+						accounts = bs.load_newapi_accounts(site)
+						period = _period(site.lottery_hour)
+						state['accounts'] = {
+							a.name: _account_state(state['accounts'].get(a.name), period) for a in accounts
+						}
+						checks = await asyncio.gather(*(
+							_mengma_has_earned_chances(site, account, state['accounts'][account.name])
+							for account in accounts
+						))
+						if any(checks):
+							start_lottery(site, 'auto')
+						continue
 					scheduled = now.replace(hour=site.lottery_hour, minute=0, second=10, microsecond=0)
 					retry = state.get('retry_at')
 					due = (now >= scheduled and state.get('last_auto_date') != now.strftime('%Y-%m-%d')) or state.get('interrupted') or (retry and now >= datetime.fromisoformat(retry))

@@ -74,6 +74,11 @@ def test_protocol_defaults_preserve_newapi_and_allow_overrides():
 	assert new.api_user_key == '' and new.quota_per_unit == 1
 	custom = bs.NewapiSite(**{**new.model_dump(), 'sign_in_path': '/custom/check-in'})
 	assert custom.sign_in_path == '/custom/check-in'
+	mengma = bs.NewapiSite(id='mengmaai', label='MengMa AI', domain='https://mengmaai.pro', type='sub2api')
+	assert mengma.sign_in_path == '/api/v1/checkin/checkin'
+	assert mengma.checkin_status_path == '/api/v1/checkin/status'
+	assert mengma.checkin_page_path == '/checkin'
+	assert mengma.lottery_supported and mengma.lottery_hour == 0
 
 
 def test_accounts_api_preserves_refresh_token(site, account):
@@ -104,6 +109,57 @@ def test_probe_identifies_sub2api_without_claiming_checkin_enabled(site, upstrea
 	assert out['success'] and out['info']['type'] == 'sub2api'
 	assert out['info']['quota_per_unit'] == 1
 	assert out['info']['checkin_enabled'] is None
+
+
+def test_probe_identifies_mengma_custom_checkin_and_blindbox(site, upstream, monkeypatch):
+	routes, _ = upstream
+	routes[('GET', '/api/status')] = Response(status=404)
+	routes[('GET', '/api/v1/settings/public')] = Response({
+		'version': '0.2.27-a6-busyfix', 'site_name': 'MengMa AI', 'turnstile_enabled': False,
+	})
+	monkeypatch.setattr(bs, 'probe_page_protection', lambda domain: _resolved({}))
+	out = asyncio.run(bs.probe_site({'domain': 'https://mengmaai.pro'}))
+	assert out['success'] and out['info']['type'] == 'sub2api'
+	assert out['info']['checkin_page_path'] == '/checkin'
+	assert out['info']['lottery_supported'] is True
+
+
+async def _resolved(value):
+	return value
+
+
+def test_mengma_checkin_uses_its_status_and_no_body_checkin_routes(site, account, upstream):
+	routes, calls = upstream
+	mengma = bs.NewapiSite(id='mengmaai', label='MengMa AI', domain='https://mengmaai.pro', type='sub2api')
+	routes[('GET', '/api/v1/checkin/status')] = Response({
+		'config': {'enabled': True, 'lottery_enabled': True},
+		'checked_in_today': False,
+		'state': {'chances': 2, 'current_streak': 4, 'total_checkins': 9},
+	})
+	routes[('POST', '/api/v1/checkin/checkin')] = Response({
+		'reward_balance': 0.125, 'chances_awarded': 2, 'streak': 4,
+	})
+	info = asyncio.run(sub2api.checkin_info(mengma, account))
+	out = asyncio.run(sub2api.sign_in(mengma, account))
+	assert info['success'] and info['enabled'] and not info['checked_in_today']
+	assert out['success'] and '$0.125' in out['message'] and '2 次' in out['message']
+	assert [(c['method'], c['path'], c['body']) for c in calls] == [
+		('GET', '/api/v1/checkin/status', None),
+		('GET', '/api/v1/checkin/status', None),
+		('POST', '/api/v1/checkin/checkin', None),
+	]
+
+
+def test_mengma_already_signed_status_prevents_duplicate_checkin(site, account, upstream):
+	routes, calls = upstream
+	mengma = bs.NewapiSite(id='mengmaai', label='MengMa AI', domain='https://mengmaai.pro', type='sub2api')
+	routes[('GET', '/api/v1/checkin/status')] = Response({
+		'config': {'enabled': True}, 'checked_in_today': True,
+		'state': {'chances': 1, 'current_streak': 1, 'total_checkins': 1},
+	})
+	out = asyncio.run(sub2api.sign_in(mengma, account))
+	assert out['success'] and out['already_signed']
+	assert len(calls) == 1 and calls[0]['method'] == 'GET'
 
 
 def test_already_signed_does_not_post_or_solve(site, account, upstream):

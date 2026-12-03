@@ -103,6 +103,89 @@ def test_runner_uses_bonus_then_free_and_stops_at_daily_limit(env, monkeypatch):
 	assert not lottery.load_state(env)['running']
 
 
+def _mengma_site(env):
+	site = bs.NewapiSite(
+		id='mengmaai', label='MengMa AI', domain='https://mengmaai.pro', type='sub2api',
+		auto_lottery=True, lottery_max_draws=5,
+	)
+	bs.save_newapi_sites([site])
+	bs.save_newapi_accounts(site, [bs.NewapiAccountItem(name='demo', access_token='fake-token')])
+	return site
+
+
+def test_mengma_blindbox_spends_only_checkin_chances_and_records_balance(env, monkeypatch):
+	site = _mengma_site(env)
+	remaining = 2
+	posts = []
+
+	async def get_status(_site, _account):
+		return {
+			'config': {'enabled': True, 'lottery_enabled': True},
+			'state': {'chances': remaining},
+		}
+
+	async def spend_chance(_site, _account, method, path, json_body=None, **_kwargs):
+		nonlocal remaining
+		assert method == 'POST' and path == '/api/v1/checkin/draw' and json_body is None
+		posts.append(path)
+		remaining -= 1
+		index = len(posts)
+		return Response({'draw': {
+			'id': f'draw-{index}',
+			'prize_type': 'balance' if index == 1 else 'none',
+			'prize_name': '欧气奖励' if index == 1 else '谢谢参与',
+			'amount': 0.75 if index == 1 else 0,
+		}})
+
+	monkeypatch.setattr(lottery, 'upstream_status', get_status)
+	monkeypatch.setattr(sub2api, 'request_sub2api', spend_chance)
+	asyncio.run(lottery.run_lottery(site))
+
+	entry = lottery.load_state(site)['accounts']['demo']
+	assert len(posts) == 2
+	assert (entry['draws'], entry['chance_used'], entry['paid_won']) == (2, 2, 0.75)
+	assert entry['status'] == 'done' and entry['pending'] is None
+
+
+def test_mengma_ambiguous_blindbox_post_is_never_replayed(env, monkeypatch):
+	site = _mengma_site(env)
+	posts = []
+
+	async def get_status(_site, _account):
+		return {'config': {'enabled': True, 'lottery_enabled': True}, 'state': {'chances': 1}}
+
+	async def timeout(_site, _account, method, path, json_body=None, **_kwargs):
+		posts.append((method, path, json_body))
+		raise TimeoutError('ambiguous')
+
+	monkeypatch.setattr(lottery, 'upstream_status', get_status)
+	monkeypatch.setattr(sub2api, 'request_sub2api', timeout)
+	asyncio.run(lottery.run_lottery(site))
+	lottery._states.clear()  # Simulate service restart and state recovery.
+	asyncio.run(lottery.run_lottery(site))
+
+	entry = lottery.load_state(site)['accounts']['demo']
+	assert len(posts) == 1 and posts[0] == ('POST', '/api/v1/checkin/draw', None)
+	assert entry['status'] == 'uncertain' and entry['pending']['kind'] == 'blindbox'
+
+
+def test_mengma_auto_scanner_only_runs_for_earned_chances(env, monkeypatch):
+	site = _mengma_site(env)
+	account = bs.load_newapi_accounts(site)[0]
+	calls = []
+
+	async def get_status(_site, _account):
+		calls.append(True)
+		return {'config': {'enabled': True, 'lottery_enabled': True}, 'state': {'chances': 1}}
+
+	monkeypatch.setattr(lottery, 'upstream_status', get_status)
+	entry = lottery._account_state(None, lottery._period(0))
+	assert asyncio.run(lottery._mengma_has_earned_chances(site, account, entry))
+	entry['pending'] = {'kind': 'blindbox', 'chance_count_before': 1}
+	assert not asyncio.run(lottery._mengma_has_earned_chances(site, account, entry))
+	assert len(calls) == 1
+
+
 def test_actual_zero_reward_is_not_replaced_by_nominal_reward(env):
 	entry = lottery._account_state(None, lottery._period(12))
 	lottery._accept_draw(entry, draw(actual=0))

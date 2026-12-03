@@ -7,6 +7,7 @@
 import asyncio
 import math
 import time
+from urllib.parse import urlsplit
 
 SUB2API_DEFAULTS = {
 	'user_info_path': '/api/v1/auth/me',
@@ -20,6 +21,20 @@ SUB2API_DEFAULTS = {
 
 _refresh_locks: dict[tuple[str, str, str], asyncio.Lock] = {}
 SUB2API_LOGIN_PATH = '/api/v1/auth/login'
+
+MENGMA_DEFAULTS = {
+	'sign_in_path': '/api/v1/checkin/checkin',
+	'checkin_status_path': '/api/v1/checkin/status',
+	'checkin_page_path': '/checkin',
+	'lottery_supported': True,
+	'lottery_hour': 0,
+}
+
+
+def is_mengma(site_or_domain) -> bool:
+	"""MengMaAI exposes Sub2API auth/balance APIs but a custom check-in and blind-box API."""
+	domain = getattr(site_or_domain, 'domain', site_or_domain)
+	return urlsplit(str(domain or '')).hostname in ('mengmaai.pro', 'www.mengmaai.pro')
 
 
 def response_data(resp) -> dict:
@@ -183,7 +198,8 @@ async def public_settings(site) -> dict:
 
 
 async def checkin_status(site, account) -> dict:
-	return response_data(await request_sub2api(site, account, 'GET', site.sign_in_path.rstrip('/') + '/status'))
+	path = getattr(site, 'checkin_status_path', '') or site.sign_in_path.rstrip('/') + '/status'
+	return response_data(await request_sub2api(site, account, 'GET', path))
 
 
 async def turnstile_status(site) -> dict:
@@ -228,12 +244,16 @@ async def query_balance(site, account) -> dict:
 async def checkin_info(site, account) -> dict:
 	try:
 		status = await checkin_status(site, account)
+		config = status.get('config') or {}
 		return {
-			'name': account.name, 'success': True, 'enabled': status.get('enabled'),
+			'name': account.name, 'success': True, 'enabled': status.get('enabled', config.get('enabled')),
 			'checked_in_today': bool(status.get('checked_in_today')),
 			'turnstile_required': bool(status.get('turnstile_required')),
-			'total_checkins': status.get('total_check_in_days'),
-			'total_reward': _amount(status.get('total_free_reward', 0)) + _amount(status.get('total_paid_reward', 0)),
+			'total_checkins': status.get('total_check_in_days', (status.get('state') or {}).get('total_checkins')),
+			'total_reward': (
+				_amount((status.get('state') or {}).get('total_reward', 0)) if is_mengma(site) else
+				_amount(status.get('total_free_reward', 0)) + _amount(status.get('total_paid_reward', 0))
+			),
 		}
 	except Exception as e:
 		return {'name': account.name, 'success': False, 'error': str(e)[:180]}
@@ -245,7 +265,8 @@ async def sign_in(site, account, turnstile_token: str | None = None) -> dict:
 
 	try:
 		status = await checkin_status(site, account)
-		if not status.get('enabled'):
+		config = status.get('config') or {}
+		if not status.get('enabled', config.get('enabled')):
 			return {'name': account.name, 'success': False, 'message': '站点未开启每日签到'}
 		if status.get('checked_in_today'):
 			return {'name': account.name, 'success': True, 'already_signed': True, 'message': '今日已签到'}
@@ -262,9 +283,20 @@ async def sign_in(site, account, turnstile_token: str | None = None) -> dict:
 				return {'name': account.name, 'success': False, 'message': f'过验失败：{solved.get("error", "未知错误")}'[:180]}
 			turnstile_token = solved['token']
 		resp = await request_sub2api(
-			site, account, 'POST', site.sign_in_path, json_body={'turnstile_token': turnstile_token or ''},
+			site, account, 'POST', site.sign_in_path,
+			json_body=None if is_mengma(site) else {'turnstile_token': turnstile_token or ''},
 		)
 		data = response_data(resp)
+		if is_mengma(site):
+			if data.get('already_checked_in'):
+				return {'name': account.name, 'success': True, 'already_signed': True, 'message': '今日已签到'}
+			reward = _amount(data.get('reward_balance', 0))
+			chances = int(data.get('chances_awarded', 0) or 0)
+			return {
+				'name': account.name, 'success': True, 'already_signed': False,
+				'message': f'签到成功，盲盒奖励余额 ${reward:.4f}，获得 {chances} 次开盒机会',
+				'reward_amount': reward, 'chances_awarded': chances,
+			}
 		already = bool(data.get('already_checked_in'))
 		reward = _amount(data.get('reward_amount', 0))
 		pool = '付费额度' if data.get('today_pool') == 'paid' else '免费额度'

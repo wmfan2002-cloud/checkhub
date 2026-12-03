@@ -25,7 +25,7 @@
 | AnyRouter | access_token / `nap_` 权限令牌 / session cookie | 传统查询账号与 NewAPI 权限访问令牌均可用于签到；账号凭据由本地配置文件保存 |
 | 通用 new-api 站点 | 短期 access_token / 站点长期会话凭据 / 账号密码 | 填域名探测后按站点公布的能力选择；Token 签到权限仍需账号级验证 |
 | AgentRouter | 用户名 + 密码 | 仅支持账密登录的站点；登录即签到 |
-| Sub2API（林夕公益站 / 轻享AI / 100x Labs 等） | 网页登录 Token + refresh_token 或账号密码 | 独立签到、Token 自动续期、免费/付费余额合计，见 [docs/sub2api.md](docs/sub2api.md) |
+| Sub2API（MengMa AI / 林夕公益站 / 轻享AI / 100x Labs 等） | 网页登录 Token + refresh_token 或账号密码 | 独立签到与盲盒、Token 自动续期、免费/付费余额合计，见 [docs/sub2api.md](docs/sub2api.md) |
 | ChatflowsAI | 网页登录 Token + refresh_token | 独立签到服务，每天北京时间 12 点后自动领取，见 [docs/sub2api.md](docs/sub2api.md#chatflowsai-独立签到) |
 | SuperAPI | `new_api_refresh` Cookie，或账号密码 | JWT 自动获取/续期、每日 0 点签到，见 [完整操作说明](docs/ALL_API_SKILL.md#superapi-签到) |
 | FreeGG | `new_api_refresh` Cookie | 自动访问 `/profile`，以签到前后余额增长确认成功，无需打码平台；Cookie 自动续期，见 [FreeGG 接入说明](docs/freegg.md) |

@@ -71,6 +71,7 @@ class NewapiSite(BaseModel):
 	accent: str = 'orange'
 	user_info_path: str = NEWAPI_DEFAULTS['user_info_path']
 	sign_in_path: str = NEWAPI_DEFAULTS['sign_in_path']
+	checkin_status_path: str = ''
 	status_path: str = NEWAPI_DEFAULTS['status_path']
 	api_user_key: str = NEWAPI_DEFAULTS['api_user_key']
 	quota_per_unit: int = NEWAPI_DEFAULTS['quota_per_unit']
@@ -98,7 +99,10 @@ class NewapiSite(BaseModel):
 			if data.get('type') == 'chatflows':
 				return {**chatflows.CHATFLOWS_DEFAULTS, **data}
 			if data.get('type') == 'sub2api':
-				return {**sub2api.SUB2API_DEFAULTS, **data}
+				defaults = dict(sub2api.SUB2API_DEFAULTS)
+				if sub2api.is_mengma(data.get('domain')):
+					defaults.update(sub2api.MENGMA_DEFAULTS)
+				return {**defaults, **data}
 			host = urlsplit(str(data.get('domain') or '')).hostname
 			if host == 'superapi.buzz':
 				return {**newapi_jwt.SUPERAPI_DEFAULTS, **data}
@@ -421,7 +425,6 @@ async def request_newapi_account(site: NewapiSite, account: NewapiAccountItem, m
 
 async def query_balance_newapi(site: NewapiSite, account: NewapiAccountItem) -> dict:
 	"""查询单个账号余额（access_token 方式）"""
-	import balance_server as bs
 
 	if site.type in ('sub2api', 'chatflows'):
 		return await sub2api.query_balance(site, account)
@@ -586,7 +589,6 @@ async def sign_in_newapi(site: NewapiSite, account: NewapiAccountItem, turnstile
 
 async def newapi_checkin_info(site: NewapiSite, account: NewapiAccountItem) -> dict:
 	"""读取单个账号的签到状态（GET /api/user/checkin），不触发签到"""
-	import balance_server as bs
 
 	if site.type == 'chatflows':
 		return await chatflows.checkin_info(site, account)
@@ -1036,6 +1038,8 @@ async def probe_site(req: dict):
 				'type': kind, 'version': settings['version'], 'system_name': settings['site_name'],
 				'checkin_enabled': None, 'turnstile_check': False if kind == 'chatflows' else bool(settings.get('turnstile_enabled')),
 				'checkin_hour': defaults.checkin_hour, 'checkin_page_path': defaults.checkin_page_path,
+				'checkin_status_path': defaults.checkin_status_path,
+				'lottery_supported': defaults.lottery_supported,
 				'quota_per_unit': 1,
 				'protections': {'cf_challenge': bool(page.get('cf_challenge')), 'aliyun_waf': bool(page.get('aliyun_waf'))},
 			},

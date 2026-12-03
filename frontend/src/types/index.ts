@@ -85,6 +85,7 @@ export interface NewapiSite {
   accent: string;
   user_info_path: string;
   sign_in_path: string;
+  checkin_status_path?: string;
   status_path: string;
   api_user_key: string;
   quota_per_unit: number;
@@ -129,6 +130,8 @@ export interface SiteProbeInfo {
   quota_per_unit: number;
   checkin_hour?: number;
   checkin_page_path?: string;
+  checkin_status_path?: string;
+  lottery_supported?: boolean;
   request_impersonate?: "chrome131" | "chrome";
   auth_login_path?: string;
   auth_refresh_path?: string;
@@ -522,7 +525,8 @@ export interface CheckinSettingsResponse {
 
 export interface LotterySettings {
   enabled: boolean;
-  strategy: "bonus_then_free";
+  mode?: "credit_lottery" | "blindbox";
+  strategy: "bonus_then_free" | "checkin_chances";
   boost: false;
   max_daily_draws: number;
   free_reserve: number;
@@ -535,13 +539,14 @@ export interface LotteryAccountState {
   draws: number;
   bonus_used: number;
   free_spent: number;
+  chance_used?: number;
   paid_won: number;
   free_won: number;
 }
 
 export interface LotteryStatusResponse {
   settings: LotterySettings;
-  next_run_at: string;
+  next_run_at: string | null;
   state: {
     running: boolean;
     started_at?: string;
@@ -549,7 +554,7 @@ export interface LotteryStatusResponse {
     accounts: Record<string, LotteryAccountState>;
     logs: { time: string; message: string }[];
   };
-  upstream_accounts?: { name: string; success: boolean; error?: string; status?: { today_remaining: number; bonus_draws: number; free_balance: number; balance: number } }[];
+  upstream_accounts?: { name: string; success: boolean; error?: string; status?: Record<string, unknown> }[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────
