@@ -18,6 +18,8 @@ from datetime import datetime
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from server.checkin_schedule import CHECKIN_TZ, source_start_delay
+
 agentrouter_router = APIRouter()
 
 _FATAL_LOGIN_MARKS = ('密码', '封禁', '限流', '429')
@@ -165,6 +167,7 @@ class LoginAccountItem(BaseModel):
 	name: str
 	username: str
 	password: str
+	checkin_time: str = ''
 
 
 def checkin_gap_seconds() -> int:
@@ -385,14 +388,16 @@ def _session_expiry_info(session: str) -> dict | None:
 		return None
 
 
-async def run_login_checkin(trigger: str = 'manual'):
-	"""执行 Login 账号签到流程：随机顺序，逐个签到，账号之间随机等待 30~60 分钟。
+async def run_login_checkin(trigger: str = 'manual', accounts: list[LoginAccountItem] | None = None):
+	"""签到指定 AgentRouter 账号：逐个登录，保留站点要求的 30~60 分钟限流间隔。
 
-	所有账号都会被签到，可中途停止（设置 checkin_state['running'] = False）。
+	manual 默认使用全量账号；auto 可传入该轮到时间的账号子集。
 	"""
 	import balance_server as bs
 
-	accounts = load_login_accounts()
+	all_accounts = load_login_accounts()
+	if accounts is None:
+		accounts = all_accounts
 	if not accounts:
 		bs.add_checkin_log('没有 Login 账号，签到流程结束')
 		bs.checkin_state['running'] = False
@@ -402,22 +407,28 @@ async def run_login_checkin(trigger: str = 'manual'):
 	order = accounts[:]
 	random.shuffle(order)
 
-	today = datetime.now().strftime('%Y-%m-%d')
+	today = datetime.now(CHECKIN_TZ).strftime('%Y-%m-%d')
+	keep_today = trigger == 'auto' and bs.checkin_state.get('date') == today
+	previous = (bs.checkin_state.get('accounts') or {}) if keep_today else {}
 	bs.checkin_state['running'] = True
 	bs.checkin_state['date'] = today
 	bs.checkin_state['trigger'] = trigger
-	bs.checkin_state['started_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+	bs.checkin_state['started_at'] = (
+		bs.checkin_state.get('started_at') if keep_today else None
+	) or datetime.now(CHECKIN_TZ).strftime('%Y-%m-%d %H:%M:%S')
 	bs.checkin_state['finished_at'] = None
-	bs.checkin_state['total'] = len(order)
-	bs.checkin_state['done'] = 0
-	bs.checkin_state['order'] = [a.name for a in order]
+	bs.checkin_state['total'] = len(all_accounts)
+	bs.checkin_state['done'] = sum(1 for v in previous.values() if v.get('status') in ('signed', 'already', 'failed'))
+	bs.checkin_state['order'] = [a.name for a in all_accounts]
 	bs.checkin_state['current'] = None
 	bs.checkin_state['next_at'] = None
 	bs.checkin_state['accounts'] = {
-		a.name: {'status': 'pending', 'message': '等待签到', 'time': None} for a in order
+		a.name: previous.get(a.name) or {'status': 'pending', 'message': '等待签到', 'time': None}
+		for a in all_accounts
 	}
-	bs.checkin_state['logs'] = []
-	bs.add_checkin_log(f'开始签到流程（{trigger}），共 {len(order)} 个账号，随机顺序')
+	if not keep_today:
+		bs.checkin_state['logs'] = []
+	bs.add_checkin_log(f'开始签到流程（{trigger}），本批 {len(order)} 个账号，随机顺序')
 	bs.save_checkin_state()
 
 	# 队列模型：失败的账号排到队尾稍后重试，确保所有账号都签到完。
@@ -425,13 +436,23 @@ async def run_login_checkin(trigger: str = 'manual'):
 	MAX_ATTEMPTS = 3
 	queue = deque((acc, 1) for acc in order)
 	processed_any = False
+	if trigger == 'auto' and len(order) > 1:
+		delay = source_start_delay('agentrouter:' + ','.join(sorted(a.name for a in order)))
+		if delay:
+			bs.checkin_state['next_at'] = datetime.fromtimestamp(
+				datetime.now(CHECKIN_TZ).timestamp() + delay, CHECKIN_TZ,
+			).strftime('%Y-%m-%d %H:%M:%S')
+			bs.add_checkin_log(f'自动批次错峰 {delay} 秒后开始')
+			bs.save_checkin_state()
+			await asyncio.sleep(delay)
+			bs.checkin_state['next_at'] = None
 
 	async def _wait_between():
 		"""签到间随机等待，分段睡眠以便及时响应停止"""
 		bs.checkin_state['current'] = None
 		delay = bs.checkin_gap_seconds()
-		next_time = datetime.now().timestamp() + delay
-		bs.checkin_state['next_at'] = datetime.fromtimestamp(next_time).strftime('%Y-%m-%d %H:%M:%S')
+		next_time = datetime.now(CHECKIN_TZ).timestamp() + delay
+		bs.checkin_state['next_at'] = datetime.fromtimestamp(next_time, CHECKIN_TZ).strftime('%Y-%m-%d %H:%M:%S')
 		bs.add_checkin_log(f'下一个账号将在 {delay // 60} 分钟后（{bs.checkin_state["next_at"]}）签到')
 		bs.save_checkin_state()
 		for _ in range(delay):
@@ -460,7 +481,7 @@ async def run_login_checkin(trigger: str = 'manual'):
 
 		result = await bs.sign_in_login(acc)
 
-		ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+		ts = datetime.now(CHECKIN_TZ).strftime('%Y-%m-%d %H:%M:%S')
 		if result.get('success'):
 			status = 'already' if result.get('already_signed') else 'signed'
 			msg = result.get('message', '签到成功')
@@ -490,24 +511,28 @@ async def run_login_checkin(trigger: str = 'manual'):
 			else:
 				bs.checkin_state['accounts'][acc.name] = {'status': 'failed', 'message': msg, 'time': ts}
 				bs.add_checkin_log(f'{acc.name}: {msg} — 已达最大重试次数，放弃')
+		bs.checkin_state['done'] = sum(
+			1 for item in bs.checkin_state['accounts'].values()
+			if item.get('status') in ('signed', 'already', 'failed')
+		)
 		bs.save_checkin_state()
 
 	bs.checkin_state['running'] = False
 	bs.checkin_state['current'] = None
 	bs.checkin_state['next_at'] = None
-	bs.checkin_state['finished_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+	bs.checkin_state['finished_at'] = datetime.now(CHECKIN_TZ).strftime('%Y-%m-%d %H:%M:%S')
 	signed = sum(1 for v in bs.checkin_state['accounts'].values() if v['status'] in ('signed', 'already'))
 	bs.add_checkin_log(f'签到流程结束：{signed}/{bs.checkin_state["total"]} 个账号已签到')
 	bs.save_checkin_state()
 
 
-def start_login_checkin(trigger: str = 'manual') -> bool:
+def start_login_checkin(trigger: str = 'manual', accounts: list[LoginAccountItem] | None = None) -> bool:
 	"""启动签到任务，若已在运行则返回 False"""
 	import balance_server as bs
 
 	if bs.checkin_state['running']:
 		return False
-	bs.checkin_state['task'] = asyncio.create_task(run_login_checkin(trigger))
+	bs.checkin_state['task'] = asyncio.create_task(run_login_checkin(trigger, accounts))
 	return True
 
 

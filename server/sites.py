@@ -24,6 +24,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field, model_validator
 
 from server import chatflows, newapi_jwt, sub2api
+from server.checkin_schedule import CHECKIN_TZ, account_checkin_due, staggered_gather
 
 sites_router = APIRouter()
 
@@ -48,6 +49,7 @@ class NewapiAccountItem(BaseModel):
 	auth_mode: str | None = None
 	username: str = ''
 	password: str = ''
+	checkin_time: str = ''
 
 
 class SiteScriptRequest(BaseModel):
@@ -671,7 +673,7 @@ def load_newapi_checkin_state(site: NewapiSite):
 	bs._checkin_load(newapi_state(site), site.state_path(), site.id.upper())
 
 
-async def run_newapi_checkin(site: NewapiSite, trigger: str = 'manual'):
+async def run_newapi_checkin(site: NewapiSite, trigger: str = 'manual', account_names: list[str] | None = None):
 	"""执行某站点的签到：token 账号并发签到（Semaphore 取站点 concurrency），数秒内完成。
 
 	签到成功后顺便查一次余额写入今日快照，省去额外的查询请求。
@@ -682,21 +684,40 @@ async def run_newapi_checkin(site: NewapiSite, trigger: str = 'manual'):
 	"""
 	import balance_server as bs
 
-	accounts = load_newapi_accounts(site)
+	all_accounts = load_newapi_accounts(site)
+	selected = set(account_names) if account_names is not None else None
+	accounts = [a for a in all_accounts if selected is None or a.name in selected]
+	if not accounts:
+		return
 	st = newapi_state(site)
-	today = datetime.now().strftime('%Y-%m-%d')
+	now = datetime.now(CHECKIN_TZ)
+	today = now.strftime('%Y-%m-%d')
+	period = site_checkin_period(site, now)
+	previous_period = st.get('period')
+	if not previous_period and st.get('started_at'):
+		try:
+			previous_period = site_checkin_period(site, datetime.fromisoformat(st['started_at']))
+		except (TypeError, ValueError):
+			previous_period = None
+	keep_period = trigger == 'auto' and previous_period == period
+	previous = (st.get('accounts') or {}) if keep_period else {}
 	st['running'] = True
 	st['date'] = today
+	st['period'] = period
 	st['trigger'] = trigger
-	st['started_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+	st['started_at'] = (st.get('started_at') if keep_period else None) or now.isoformat(timespec='seconds')
 	st['finished_at'] = None
-	st['total'] = len(accounts)
-	st['signed'] = 0
-	st['already'] = 0
-	st['failed'] = 0
-	st['accounts'] = {a.name: {'status': 'pending', 'message': '等待签到', 'time': None} for a in accounts}
-	st['logs'] = []
-	add_newapi_checkin_log(site, f'开始 {site.label} 签到（{trigger}），共 {len(accounts)} 个 token 账号')
+	st['total'] = len(all_accounts)
+	st['signed'] = sum(1 for v in previous.values() if v.get('status') == 'signed')
+	st['already'] = sum(1 for v in previous.values() if v.get('status') == 'already')
+	st['failed'] = sum(1 for v in previous.values() if v.get('status') == 'failed')
+	st['accounts'] = {
+		a.name: previous.get(a.name) or {'status': 'pending', 'message': '等待签到', 'time': None}
+		for a in all_accounts
+	}
+	if not keep_period:
+		st['logs'] = []
+	add_newapi_checkin_log(site, f'开始 {site.label} 签到（{trigger}），本批 {len(accounts)} / {len(all_accounts)} 个账号')
 	save_newapi_checkin_state(site)
 
 	def _finish():
@@ -709,12 +730,17 @@ async def run_newapi_checkin(site: NewapiSite, trigger: str = 'manual'):
 			site, f'{site.label} 签到结束：成功 {st["signed"]} · 今日已签 {st["already"]} · 失败 {st["failed"]}'
 		)
 		save_newapi_checkin_state(site)
-		# 失败推 webhook（默认关，设置页可开）——失败只在日志里等用户翻页发现不了
-		if st['failed'] > 0 and bs.notify_configured() and bs.get_notify_config()['on_checkin_failed']:
-			bad = [f'{name}：{v["message"][:60]}' for name, v in st['accounts'].items() if v['status'] == 'failed']
+		# 只通知本批新失败账号，避免后续时间批次重复推送早先的失败。
+		batch_names = {account.name for account in accounts}
+		bad = [
+			f'{name}：{value["message"][:60]}'
+			for name, value in st['accounts'].items()
+			if name in batch_names and value['status'] == 'failed'
+		]
+		if bad and bs.notify_configured() and bs.get_notify_config()['on_checkin_failed']:
 
 			async def _push_failure():
-				r = await bs.send_webhook_notify(f'❌ {site.label} 签到失败 {st["failed"]} 个', '\n'.join(bad))
+				r = await bs.send_webhook_notify(f'❌ {site.label} 本批签到失败 {len(bad)} 个', '\n'.join(bad))
 				if not r.get('sent'):
 					add_newapi_checkin_log(site, f'失败通知推送未发送：{r.get("error", "")}')
 
@@ -734,7 +760,8 @@ async def run_newapi_checkin(site: NewapiSite, trigger: str = 'manual'):
 		if not solver_cfg['api_key']:
 			ts_msg = '站点已开启 Turnstile 人机校验且未配置打码平台，服务器端无法签到；请在设置页配置打码平台，或用 Web UI 的浏览器脚本签到'
 			now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-			for name in st['accounts']:
+			for account in accounts:
+				name = account.name
 				st['accounts'][name] = {'status': 'failed', 'message': ts_msg, 'time': now_str}
 			add_newapi_checkin_log(site, ts_msg)
 			_finish()
@@ -743,7 +770,8 @@ async def run_newapi_checkin(site: NewapiSite, trigger: str = 'manual'):
 			# 探测失败时 status 保守返回 enabled=True 但没有 sitekey，没东西可解，只能走浏览器
 			ts_msg = '站点 Turnstile 状态探测失败拿不到 sitekey，无法服务器端求解；请稍后重试或用浏览器脚本签到'
 			now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-			for name in st['accounts']:
+			for account in accounts:
+				name = account.name
 				st['accounts'][name] = {'status': 'failed', 'message': ts_msg, 'time': now_str}
 			add_newapi_checkin_log(site, ts_msg)
 			_finish()
@@ -763,7 +791,10 @@ async def run_newapi_checkin(site: NewapiSite, trigger: str = 'manual'):
 				return acc, await bs.newapi_checkin_info(site, acc)
 
 		pending: list[NewapiAccountItem] = []
-		for acc, info in await asyncio.gather(*[_preflight(a) for a in accounts]):
+		preflight_results = await staggered_gather(
+			accounts, _preflight, enabled=trigger == 'auto', seed=f'site:{site.id}:preflight',
+		)
+		for acc, info in preflight_results:
 			if info.get('success') and info.get('checked_in_today'):
 				ts_now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 				st['accounts'][acc.name] = {'status': 'already', 'message': '今日已签（打码预检跳过）', 'time': ts_now}
@@ -803,23 +834,25 @@ async def run_newapi_checkin(site: NewapiSite, trigger: str = 'manual'):
 			add_newapi_checkin_log(site, f'{acc.name}: {st["accounts"][acc.name]["message"]}')
 			save_newapi_checkin_state(site)
 
-	await asyncio.gather(*[_one(a) for a in (pending if ts_enabled else accounts)])
+	work = pending if ts_enabled else accounts
+	await staggered_gather(work, _one, enabled=trigger == 'auto', seed=f'site:{site.id}')
 	_finish()
 
 
-def start_newapi_checkin(site: NewapiSite, trigger: str = 'manual') -> bool:
+def start_newapi_checkin(site: NewapiSite, trigger: str = 'manual', account_names: list[str] | None = None) -> bool:
 	"""启动某站点的签到任务，若已在运行则返回 False"""
 	st = newapi_state(site)
 	if st['running']:
 		return False
 	import balance_server as bs
 
-	st['task'] = bs.asyncio.create_task(run_newapi_checkin(site, trigger))
+	st['task'] = bs.asyncio.create_task(run_newapi_checkin(site, trigger, account_names))
 	return True
 
 
 SITE_CHECKIN_TZ = ZoneInfo('Asia/Shanghai')
-SITE_CHECKIN_INTERVAL = 30
+SITE_CHECKIN_INTERVAL = 15
+SITE_CHECKIN_RESET_GRACE_SECONDS = 10
 
 
 def _site_checkin_now(now: datetime | None = None) -> datetime:
@@ -866,14 +899,27 @@ async def run_scheduled_site_checkins(now: datetime | None = None) -> None:
 		try:
 			if not site.auto_checkin or bs.newapi_state(site)['running']:
 				continue
-			period_start = (now - timedelta(hours=site.checkin_hour)).replace(
-				hour=site.checkin_hour, minute=0, second=10, microsecond=0,
-			)
-			if now < period_start:
-				continue
 			accounts = bs.load_newapi_accounts(site)
-			if accounts and not site_checkin_run_complete(site, now, accounts):
-				bs.start_newapi_checkin(site, trigger='auto')
+			period = site_checkin_period(site, now)
+			state = bs.newapi_state(site)
+			previous_period = state.get('period')
+			if not previous_period and state.get('started_at'):
+				try:
+					previous_period = site_checkin_period(site, datetime.fromisoformat(state['started_at']))
+				except (TypeError, ValueError):
+					previous_period = None
+			previous = state.get('accounts', {}) if previous_period == period else {}
+			pending = [
+				account for account in accounts
+				if previous.get(account.name, {}).get('status') not in ('signed', 'already', 'failed')
+				and account_checkin_due(
+					account, now, period_date=period,
+					default_hour=site.checkin_hour, reset_hour=site.checkin_hour,
+					grace_seconds=SITE_CHECKIN_RESET_GRACE_SECONDS,
+				)
+			]
+			if pending:
+				bs.start_newapi_checkin(site, trigger='auto', account_names=[a.name for a in pending])
 		except Exception as e:
 			print(f'[{site.id.upper()} CHECKIN] 调度异常: {type(e).__name__}: {e}')
 

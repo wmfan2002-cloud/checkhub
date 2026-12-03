@@ -204,6 +204,33 @@ def test_checkin_flow_updates_state_and_existing_balance_snapshots(site, account
 	assert bs._newapi_checkin_status_payload(site)['checkin_hour'] == 12
 
 
+def test_later_auto_batch_does_not_repeat_notifications_for_an_earlier_failure(site, account, monkeypatch):
+	bad = bs.NewapiAccountItem(name='bad', access_token='bad-token')
+	bs.save_newapi_accounts(site, [account, bad])
+	now = datetime.now()
+	bs.newapi_state(site).update({
+		'period': sites.site_checkin_period(site, now),
+		'started_at': now.isoformat(),
+		'accounts': {'bad': {'status': 'failed', 'message': 'earlier failure'}, 'demo': {'status': 'pending'}},
+	})
+	notifications = []
+
+	async def sign_in(_site, _account, turnstile_token=None):
+		return {'success': True, 'message': 'signed'}
+
+	async def query_balance(_site, _account):
+		return {'success': False}
+
+	monkeypatch.setattr(bs, 'sign_in_newapi', sign_in)
+	monkeypatch.setattr(bs, 'query_balance_newapi', query_balance)
+	monkeypatch.setattr(bs, 'notify_configured', lambda: True)
+	monkeypatch.setattr(bs, 'get_notify_config', lambda: {'on_checkin_failed': True})
+	monkeypatch.setattr(bs, 'send_webhook_notify', lambda *args: notifications.append(args))
+
+	asyncio.run(bs.run_newapi_checkin(site, trigger='auto', account_names=['demo']))
+	assert not notifications
+
+
 def test_collect_imports_chatflows_login_token_and_refresh(site, upstream, monkeypatch):
 	routes, _ = upstream
 	routes[('GET', '/api/v1/auth/me')] = Response({'id': 7, 'email': 'demo@example.com', 'balance': 100})
@@ -254,8 +281,8 @@ def test_scheduler_waits_for_noon_reset_grace_then_starts_once(site, account, mo
 	_previous_run(site, '2026-11-22 13:00:00')
 	calls = []
 
-	def start(s, trigger):
-		calls.append((s.id, trigger))
+	def start(s, trigger, account_names=None):
+		calls.append((s.id, trigger, account_names))
 		bs.newapi_state(s)['running'] = True
 		return True
 
@@ -265,21 +292,21 @@ def test_scheduler_waits_for_noon_reset_grace_then_starts_once(site, account, mo
 	assert not calls
 	asyncio.run(sites.run_scheduled_site_checkins(datetime(2026, 11, 23, 12, 0, 10)))
 	asyncio.run(sites.run_scheduled_site_checkins(datetime(2026, 11, 23, 12, 1)))
-	assert calls == [(site.id, 'auto')]
+	assert calls == [(site.id, 'auto', ['demo'])]
 
 
 def test_new_accounts_are_collected_by_the_running_scheduler(site, account, monkeypatch):
 	_previous_run(site, '2026-11-23 13:00:00')
 	bs.save_newapi_accounts(site, [account, bs.NewapiAccountItem(name='added', access_token='added-token')])
 	calls = []
-	monkeypatch.setattr(bs, 'start_newapi_checkin', lambda s, trigger: calls.append((s.id, trigger)))
+	monkeypatch.setattr(bs, 'start_newapi_checkin', lambda s, trigger, account_names=None: calls.append((s.id, trigger, account_names)))
 	asyncio.run(sites.run_scheduled_site_checkins(datetime(2026, 11, 23, 15)))
-	assert calls == [(site.id, 'auto')]
+	assert calls == [(site.id, 'auto', ['added'])]
 
 
 def test_auto_disabled_and_empty_sites_are_not_started(site, account, monkeypatch):
 	calls = []
-	monkeypatch.setattr(bs, 'start_newapi_checkin', lambda s, trigger: calls.append(s.id))
+	monkeypatch.setattr(bs, 'start_newapi_checkin', lambda s, trigger, account_names=None: calls.append(s.id))
 	site.auto_checkin = False
 	bs.save_newapi_sites([site])
 	asyncio.run(sites.run_scheduled_site_checkins(datetime(2026, 11, 23, 15)))
@@ -297,11 +324,36 @@ def test_default_sites_keep_midnight_schedule_and_chatflows_keeps_noon(site, acc
 	_previous_run(ordinary, '2026-11-23 01:00:00')
 	_previous_run(site, '2026-11-23 13:00:00')
 	calls = []
-	monkeypatch.setattr(bs, 'start_newapi_checkin', lambda s, trigger: calls.append(s.id))
+	monkeypatch.setattr(bs, 'start_newapi_checkin', lambda s, trigger, account_names=None: calls.append(s.id))
 	asyncio.run(sites.run_scheduled_site_checkins(datetime(2026, 11, 24, 0, 0, 10)))
 	assert calls == ['ordinary']
 	assert ordinary.checkin_hour == 0
 	assert sites.next_site_checkin_at(site, datetime(2026, 11, 24, 1)).isoformat() == '2026-11-24T12:00:10+08:00'
+
+
+def test_per_account_schedule_starts_only_due_accounts(site, monkeypatch):
+	accounts = [
+		bs.NewapiAccountItem(name='early', access_token='a', checkin_time='13:10'),
+		bs.NewapiAccountItem(name='late', access_token='b', checkin_time='21:00'),
+		bs.NewapiAccountItem(name='default', access_token='c'),
+		bs.NewapiAccountItem(name='done', access_token='d', checkin_time='14:00'),
+	]
+	bs.save_newapi_accounts(site, accounts)
+	period = '2026-11-24'
+	bs.newapi_state(site).update({
+		'period': period,
+		'started_at': period + 'T13:00:00+08:00',
+		'accounts': {'done': {'status': 'signed'}},
+	})
+	calls = []
+
+	def start(s, trigger, account_names=None):
+		calls.append((s.id, trigger, account_names))
+		return True
+
+	monkeypatch.setattr(bs, 'start_newapi_checkin', start)
+	asyncio.run(sites.run_scheduled_site_checkins(datetime(2026, 11, 24, 18)))
+	assert calls == [(site.id, 'auto', ['early', 'default'])]
 
 
 def test_scheduler_uses_beijing_time_even_for_utc_clock(site, account):

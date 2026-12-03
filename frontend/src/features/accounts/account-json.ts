@@ -64,6 +64,7 @@ export function classifyJsonAccounts(parsed: unknown[], sites: readonly NewapiSi
     )) {
       site[provider].push({
         name, access_token: accessToken, user_id: str(raw.user_id),
+        ...(typeof raw.checkin_time === "string" ? { checkin_time: raw.checkin_time } : {}),
         ...(typeof raw.refresh_token === "string" ? { refresh_token: raw.refresh_token } : {}),
         ...(raw.auth_mode === "token" || raw.auth_mode === "personal_token" || raw.auth_mode === "cookie" || raw.auth_mode === "password"
           ? { auth_mode: raw.auth_mode === "token" && accessToken.startsWith("nap_") ? "personal_token" as const : raw.auth_mode }
@@ -76,14 +77,20 @@ export function classifyJsonAccounts(parsed: unknown[], sites: readonly NewapiSi
         ...(typeof raw.password === "string" ? { password: raw.password } : {}),
       });
     } else if (accessToken) {
-      token.push({ name, access_token: accessToken, user_id: str(raw.user_id), provider: provider || "anyrouter" });
+      token.push({
+        name, access_token: accessToken, user_id: str(raw.user_id), provider: provider || "anyrouter",
+        ...(typeof raw.checkin_time === "string" ? { checkin_time: raw.checkin_time } : {}),
+      });
     } else if (typeof raw.username === "string" && raw.username && typeof raw.password === "string" && raw.password) {
-      login.push({ name, username: raw.username, password: raw.password });
+      login.push({
+        name, username: raw.username, password: raw.password,
+        ...(typeof raw.checkin_time === "string" ? { checkin_time: raw.checkin_time } : {}),
+      });
     } else {
       const rawCookies = isPlainObject(raw.cookies) ? raw.cookies : {};
       const cookies: Record<string, string> = {};
       for (const [key, value] of Object.entries(rawCookies)) cookies[key] = str(value);
-      cookie.push({ name, cookies, api_user: str(raw.api_user) });
+      cookie.push({ name, cookies, api_user: str(raw.api_user), ...(typeof raw.checkin_time === "string" ? { checkin_time: raw.checkin_time } : {}) });
     }
   }
   return { buckets: { token, cookie, login, site }, skipped };

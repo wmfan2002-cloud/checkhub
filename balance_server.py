@@ -606,30 +606,49 @@ def save_checkin_settings():
 
 
 async def daily_checkin_scheduler():
-	"""每日 0 点自动启动 AgentRouter（Login）与 AnyRouter（Cookie + Token）签到。
-
-	通用站点由 site_checkin_scheduler 按各自的 checkin_hour 调度。
-	关闭后仅跳过自动触发，手动签到不受影响。
-	"""
+	"""按每个账号的北京时间配置自动签到；缺省值仍为每日 00:00。"""
 	while True:
 		try:
-			wait_seconds = seconds_until_midnight()
-			print(f'[CHECKIN] 下次自动签到将在 {wait_seconds:.0f} 秒后启动')
-			await asyncio.sleep(wait_seconds + 10)  # 多等 10 秒确保过了 0 点
-			if checkin_settings['agentrouter_auto']:
-				if not checkin_state['running']:
-					start_login_checkin(trigger='auto')
-			else:
-				print('[CHECKIN] AgentRouter 每日自动签到已关闭，跳过')
-			if checkin_settings['anyrouter_auto']:
-				if not anyrouter_checkin_state['running']:
-					start_anyrouter_checkin(trigger='auto')
-			else:
-				print('[ANYROUTER] Cookie/Token 账号每日自动签到已关闭，跳过')
+			await dispatch_scheduled_account_checkins()
 		except Exception as e:
 			# 调度器是长生命周期任务：单轮出错只记日志，绝不能让异常杀死整个循环
 			print(f'[CHECKIN] 签到调度出错（下一轮继续）: {e}')
-			await asyncio.sleep(60)
+		await asyncio.sleep(15)
+
+
+async def dispatch_scheduled_account_checkins(now: datetime | None = None) -> None:
+	"""启动已到个人签到时间的 AnyRouter / AgentRouter 账号批次。"""
+	from server.checkin_schedule import CHECKIN_TZ, account_checkin_due
+
+	current = now or datetime.now(CHECKIN_TZ)
+	if current.tzinfo is None:
+		current = current.replace(tzinfo=CHECKIN_TZ)
+	else:
+		current = current.astimezone(CHECKIN_TZ)
+	today = current.strftime('%Y-%m-%d')
+	terminal = {'signed', 'already', 'failed'}
+
+	if checkin_settings.get('agentrouter_auto') and not checkin_state.get('running'):
+		accounts = load_login_accounts()
+		state = checkin_state if checkin_state.get('date') == today else {}
+		due = [
+			a for a in accounts
+			if (state.get('accounts', {}).get(a.name, {}).get('status') not in terminal)
+			and account_checkin_due(a, current, period_date=today)
+		]
+		if due:
+			start_login_checkin(trigger='auto', accounts=due)
+
+	if checkin_settings.get('anyrouter_auto') and not anyrouter_checkin_state.get('running'):
+		entries = anyrouter_checkin_entries()
+		state = anyrouter_checkin_state if anyrouter_checkin_state.get('date') == today else {}
+		due_keys = [
+			key for _, account, key, _ in entries
+			if (state.get('accounts', {}).get(key, {}).get('status') not in terminal)
+			and account_checkin_due(account, current, period_date=today)
+		]
+		if due_keys:
+			start_anyrouter_checkin(trigger='auto', account_keys=due_keys)
 
 # Login 账号签到调度状态（内存 + 持久化到 checkin_state.json）
 checkin_state: dict = {
@@ -673,6 +692,7 @@ def _blank_checkin_state() -> dict:
 		'running': False,
 		'task': None,
 		'date': None,
+		'period': None,
 		'started_at': None,
 		'finished_at': None,
 		'trigger': None,
@@ -1278,42 +1298,13 @@ async def startup_event():
 		f'AnyRouter={"开" if checkin_settings["anyrouter_auto"] else "关"} {_site_flags}'
 	)
 	load_checkin_state()
-	_spawn(daily_checkin_scheduler())
-	print('[CHECKIN] 每日签到调度器已启动')
-	# 若今日尚未完成签到（服务在 0 点后才启动，或上一轮被重启中断），立即补一轮
-	_accts = checkin_state.get('accounts', {})
-	done_today = (
-		checkin_state.get('date') == today
-		and checkin_state.get('total', 0) > 0
-		and len(_accts) >= checkin_state.get('total', 0)
-		and all(v.get('status') != 'pending' for v in _accts.values())
-	)
-	if checkin_settings['agentrouter_auto'] and not done_today and not checkin_state['running']:
-		login_accounts = load_login_accounts()
-		if login_accounts:
-			print(f'[CHECKIN] 今日 ({today}) 签到未完成，启动时补签一轮')
-			start_login_checkin(trigger='auto')
-
-	# 恢复 AnyRouter（Cookie + Token）签到状态；账号数量变化后仍补签新增账号。
 	load_anyrouter_checkin_state()
-	_a_accts = anyrouter_checkin_state.get('accounts', {})
-	_anyrouter_entries = anyrouter_checkin_entries()
-	_anyrouter_expected_keys = {entry[2] for entry in _anyrouter_entries}
-	a_done_today = (
-		anyrouter_checkin_state.get('date') == today
-		and bool(_anyrouter_expected_keys)
-		and anyrouter_checkin_state.get('total', 0) == len(_anyrouter_expected_keys)
-		and set(_a_accts) == _anyrouter_expected_keys
-		and all(v.get('status') != 'pending' for v in _a_accts.values())
-	)
-	if checkin_settings['anyrouter_auto'] and not a_done_today and not anyrouter_checkin_state['running']:
-		if _anyrouter_entries:
-			print(f'[ANYROUTER] 今日 ({today}) 签到未完成，启动时补签一轮')
-			start_anyrouter_checkin(trigger='auto')
-
-	# 恢复各站点的签到状态，按各自重置周期判断补签（中午周期不能用日历日判断）。
 	for site in _sites:
 		load_newapi_checkin_state(site)
+	await dispatch_scheduled_account_checkins()
+	_spawn(daily_checkin_scheduler())
+	print('[CHECKIN] 每账号北京时间调度器已启动（15 秒轮询，按账号时间分批）')
+	# 恢复各站点的签到状态，再补签当前周期内已到各账号计划时间的账号。
 	await run_scheduled_site_checkins()
 	_spawn(site_checkin_scheduler())
 	print('[SITE CHECKIN] 各站点自动签到调度器已启动（北京时间，按站点签到小时执行）')

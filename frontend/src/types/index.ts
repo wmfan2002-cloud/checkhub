@@ -20,6 +20,7 @@ export interface CookieAccount {
   /** 实际只读写 `session` 一个键，但源结构是任意字典，原样保留 */
   cookies: Record<string, string>;
   api_user: string;
+  checkin_time?: string;
 }
 
 /** AnyRouter Bearer 账号；NewAPI `nap_` 访问令牌不需要 user_id（GET/POST /api/token/accounts） */
@@ -33,6 +34,7 @@ export interface TokenAccount {
    * 该条目在 JSON 视图会被前端归入那个站点而非 AnyRouter 桶（见 frontend-contract.md 「关键交互行为」）。
    */
   provider: string;
+  checkin_time?: string;
 }
 
 /** AgentRouter 账号密码账号（GET/POST /api/login-accounts/accounts） */
@@ -40,6 +42,7 @@ export interface LoginAccount {
   name: string;
   username: string;
   password: string;
+  checkin_time?: string;
 }
 
 /** 通用 new-api 站点账号（GET/POST /api/site/{id}/accounts） */
@@ -54,6 +57,7 @@ export interface SiteAccount {
   /** Sub2API / ChatflowsAI 登录密码；refresh Token 失效时作恢复凭据。 */
   password?: string;
   auth_mode?: "token" | "personal_token" | "cookie" | "password";
+  checkin_time?: string;
 }
 
 export type Account = CookieAccount | TokenAccount | LoginAccount | SiteAccount;

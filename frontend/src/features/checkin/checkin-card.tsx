@@ -123,7 +123,7 @@ export function AutoCheckinRow({
           <Label className="text-[13px] font-medium text-foreground">自动签到</Label>
           <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-data text-[10px] font-medium text-muted-foreground">
             <Clock className="size-2.5" aria-hidden="true" />
-            {String(hour).padStart(2, "0")}:00
+            默认 {String(hour).padStart(2, "0")}:00
           </span>
         </div>
         <p className={cn("line-clamp-2 text-[11px] leading-relaxed", warning ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>

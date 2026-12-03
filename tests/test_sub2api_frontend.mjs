@@ -6,6 +6,7 @@ const { buildBookmarklet } = await import(new URL("../frontend/src/features/site
 const { buildSiteScript } = await import(new URL("../frontend/src/features/checkin/build-site-script.ts", import.meta.url).href);
 const { classifyJsonAccounts, serializeAccountsToJson } = await import(new URL("../frontend/src/features/accounts/account-json.ts", import.meta.url).href);
 const { isFreeggSite, usesWebLogin, siteCheckinPage } = await import(new URL("../frontend/src/features/sites/site-protocol.ts", import.meta.url).href);
+const { finishedSummary } = await import(new URL("../frontend/src/features/checkin/checkin-format.ts", import.meta.url).href);
 
 let passed = 0;
 async function test(name, body) {
@@ -54,6 +55,28 @@ await test("JSON 导入导出保留刷新 Token，缺少 user_id 的账号仍可
   const output = JSON.parse(serializeAccountsToJson(buckets, sites));
   assert.equal(output[0].refresh_token, "refresh-token");
   assert.equal(output[0].provider, "sub");
+});
+
+await test("四类账号的独立签到时间都能通过 JSON 导入导出", () => {
+  const sites = [{ id: "sub", type: "sub2api" }];
+  const input = [
+    { name: "token", access_token: "token-value", user_id: "", provider: "anyrouter", checkin_time: "01:05" },
+    { name: "cookie", cookies: { session: "session-value" }, api_user: "2", checkin_time: "02:10" },
+    { name: "login", username: "login-user", password: "password", checkin_time: "03:15" },
+    { name: "site", provider: "sub", access_token: "site-token", user_id: "", checkin_time: "04:20" },
+  ];
+  const { buckets } = classifyJsonAccounts(input, sites);
+  assert.equal(buckets.token[0].checkin_time, "01:05");
+  assert.equal(buckets.cookie[0].checkin_time, "02:10");
+  assert.equal(buckets.login[0].checkin_time, "03:15");
+  assert.equal(buckets.site.sub[0].checkin_time, "04:20");
+  assert.deepEqual(JSON.parse(serializeAccountsToJson(buckets, sites)), input);
+});
+
+await test("分批自动签到状态不会把未到时间的账号误报为整轮已完成", () => {
+  const state = { trigger: "auto", finished_at: "2026-12-02 09:00:00", done: 5, total: 8 };
+  assert.equal(finishedSummary(state), "本批完成于 2026-12-02 09:00:00（已处理 5/8 个账号）");
+  assert.equal(finishedSummary({ ...state, done: 8 }), "完成于 2026-12-02 09:00:00（自动触发）");
 });
 
 await test("Sub2API 和 ChatflowsAI 只填写账号密码也会按站点账号导入导出", () => {

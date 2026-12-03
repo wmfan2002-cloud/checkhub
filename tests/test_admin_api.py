@@ -121,11 +121,12 @@ def test_schema_explains_basic_and_bearer(api_client, auth):
 
 
 def test_execute_uses_path_query_and_existing_body_validation(api_client, auth):
-	body = {'action': 'sites.accounts.save', 'path_params': {'site_id': 'demo'}, 'body': {'accounts': [{'name': 'a', 'access_token': 'fake-token', 'refresh_token': 'fake-refresh'}]}}
+	body = {'action': 'sites.accounts.save', 'path_params': {'site_id': 'demo'}, 'body': {'accounts': [{'name': 'a', 'access_token': 'fake-token', 'refresh_token': 'fake-refresh', 'checkin_time': '04:25'}]}}
 	status, result, _ = api_client('POST', '/api/admin/execute', body, auth)
 	assert status == 200 and result['success']
 	status, result, _ = api_client('POST', '/api/admin/execute', {'action': 'sites.accounts.list', 'path_params': {'site_id': 'demo'}}, auth)
 	assert status == 200 and result['result']['accounts'][0]['refresh_token'] == 'fake-refresh'
+	assert result['result']['accounts'][0]['checkin_time'] == '04:25'
 	status, result, _ = api_client('POST', '/api/admin/execute', {'action': 'accounts.list', 'query': {'search': 'no-match'}}, auth)
 	assert status == 200 and result['result']['total'] == 0
 	assert api_client('POST', '/api/admin/execute', {'action': 'accounts.add'}, auth)[0] == 422
@@ -138,15 +139,16 @@ def test_execute_rejects_unknown_action_and_path_escape(api_client, auth):
 
 
 def test_account_add_update_and_safe_listing(api_client, auth):
-	body = {'kind': 'site', 'site_id': 'demo', 'account': {'name': 'first', 'access_token': 'fake-token', 'refresh_token': 'fake-refresh'}}
+	body = {'kind': 'site', 'site_id': 'demo', 'account': {'name': 'first', 'access_token': 'fake-token', 'refresh_token': 'fake-refresh', 'checkin_time': '06:30'}}
 	status, result, _ = api_client('POST', '/api/admin/accounts/add', body, auth)
 	assert status == 200 and result['ref'] == 'site:demo:0'
 	_, result, _ = api_client('GET', '/api/admin/accounts', headers=auth)
 	assert 'access_token' not in result['accounts'][0]
 	assert api_client('POST', '/api/admin/accounts/update', {'ref': 'site:demo:0', 'expected_name': 'wrong', 'account': {'name': 'next'}}, auth)[0] == 409
-	assert api_client('POST', '/api/admin/accounts/update', {'ref': 'site:demo:0', 'expected_name': 'first', 'account': {'name': 'next'}}, auth)[0] == 200
+	assert api_client('POST', '/api/admin/accounts/update', {'ref': 'site:demo:0', 'expected_name': 'first', 'account': {'name': 'next', 'checkin_time': '21:45'}}, auth)[0] == 200
 	_, result, _ = api_client('GET', '/api/admin/accounts?include_secrets=true', headers=auth)
 	assert result['accounts'][0]['refresh_token'] == 'fake-refresh' and result['accounts'][0]['name'] == 'next'
+	assert result['accounts'][0]['checkin_time'] == '21:45'
 
 
 def test_cookie_edits_preserve_all_shared_config_sections(api_client, auth):

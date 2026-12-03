@@ -52,6 +52,9 @@ export function runningSummary(state: CheckinState): string {
 }
 
 export function finishedSummary(state: CheckinState): string {
+  if (state.finished_at && state.trigger === "auto" && state.done < state.total) {
+    return `本批完成于 ${state.finished_at}（已处理 ${state.done}/${state.total} 个账号）`;
+  }
   if (state.finished_at) return `完成于 ${state.finished_at}（${triggerLabel(state.trigger)}）`;
   return "尚未运行";
 }

@@ -387,6 +387,32 @@ def test_checkin_posts_once_after_successful_preflight(site, account, upstream):
 	assert len(calls) == 2 and calls[-1]['body'] is None
 
 
+def test_auto_turnstile_preflight_is_staggered_with_the_account_batch(site, account, monkeypatch):
+	second = account.model_copy(update={'name': 'second'})
+	bs.save_newapi_accounts(site, [account, second])
+	monkeypatch.setattr(bs, 'newapi_turnstile_status', lambda _site: _async_result({'enabled': True, 'site_key': 'key'}))
+	monkeypatch.setattr(bs, 'get_turnstile_solver_config', lambda: {'api_key': 'configured', 'provider': ''})
+	monkeypatch.setattr(bs, 'newapi_checkin_info', lambda _site, acc: _async_result({
+		'success': True, 'checked_in_today': True, 'name': acc.name,
+	}))
+	calls = []
+
+	async def observed(items, worker, *, enabled, seed=''):
+		items = list(items)
+		calls.append((len(items), enabled, seed))
+		return await asyncio.gather(*(worker(item) for item in items))
+
+	monkeypatch.setattr(sites, 'staggered_gather', observed)
+	asyncio.run(bs.run_newapi_checkin(site, trigger='auto'))
+
+	assert calls == [(2, True, f'site:{site.id}:preflight')]
+	assert bs.newapi_state(site)['already'] == 2
+
+
+async def _async_result(value):
+	return value
+
+
 def test_english_already_signed_message_is_normal_skip(site, account, upstream):
 	routes, _ = upstream
 	routes[('GET', site.sign_in_path)] = Response({'enabled': True, 'stats': {'checked_in_today': False}})

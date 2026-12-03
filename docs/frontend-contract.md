@@ -32,18 +32,18 @@
 
 ### AnyRouter · Cookie 方式
 
-| POST `/api/query` | 2031 | 批量查余额 | `{accounts:[{name,cookies:{session},api_user}]}` | `{success,results,summary}` | ✅ |
+| POST `/api/query` | 2031 | 批量查余额 | `{accounts:[{name,cookies:{session},api_user,checkin_time?}]}` | `{success,results,summary}` | ✅ |
 | POST `/api/checkin` | 2062 | 批量签到 | 同上 | `{success,results,summary}` | ⛔ 被 anyrouter/checkin/start 取代 |
 
 ### AnyRouter · Access Token 方式
 
-| GET/POST `/api/token/accounts` | 2095/2105 | 读写 new_accounts_config.json | `{accounts:[{name,access_token,user_id,provider}]}` | — | ✅ |
+| GET/POST `/api/token/accounts` | 2095/2105 | 读写 new_accounts_config.json | `{accounts:[{name,access_token,user_id,provider,checkin_time?}]}` | — | ✅ |
 | POST `/api/token/query` | 2119 | 批量查余额 | `{accounts?}` 不传则读文件 | `{success,results,summary}` | ✅ |
 | POST `/api/token/checkin` | 2159 | 批量签到 | 同上 | `{success,results,summary}` | ⛔ **UI 无按钮，见缺口 #2** |
 
 ### AgentRouter（账号密码）
 
-| GET/POST `/api/login-accounts/accounts` | 2201/2208 | 读写 agentrouter_accounts.json | `{accounts:[{name,username,password}]}` | — | ✅ |
+| GET/POST `/api/login-accounts/accounts` | 2201/2208 | 读写 agentrouter_accounts.json | `{accounts:[{name,username,password,checkin_time?}]}` | — | ✅ |
 | POST `/api/login-accounts/query` | 2222 | 旧式顺序查询 | — | — | ⛔ 被 balances 取代 |
 | GET `/api/login-accounts/balances` | 2836 | 查余额（出口 IP 轮换绕 WAF）`?live=&names=` | — | `{success,results,summary}` | ✅ |
 | POST `/api/login-accounts/checkin/fast` | 2249 | 一键全签（~1-2 分钟，已签跳过） | — | `{success,summary{total,new_signed,already,failed,aborted},status}` | ✅ |
@@ -54,6 +54,8 @@
 ### 自动签到开关
 
 | GET/POST `/api/checkin/settings` | 2428/2434 | 读写开关（含各站点 `<id>_auto`） | `{anyrouter_auto?,agentrouter_auto?,agentrouter_gap_min?,agentrouter_gap_max?,<site_id>_auto?}` | `{success,settings}` | ✅ |
+
+账号可选 `checkin_time: "HH:MM"`，统一使用北京时间；留空时 AnyRouter/AgentRouter 默认 00:00，站点账号沿用 `checkin_hour`。自动调度每 15 秒检查；AnyRouter 和站点账号最多每批 5 个启动，相邻账号错开 5 秒，批次间隔 20 秒。AgentRouter 沿用其账号间隔设置。
 
 ### AnyRouter 签到 / 续期
 
@@ -66,7 +68,7 @@
 
 | GET/POST `/api/sites` | 3002/3008 | 站点清单读写 | `{sites:[NewapiSite]}` | `{success,sites}` | ✅ |
 | POST `/api/sites/probe` | 3032 | 探测 new-api/Sub2API 协议、认证能力与公开防护 | `{domain}` | `{success,info{version,system_name,checkin_enabled,turnstile_check,auth_capabilities,protections}}` | ✅ |
-| GET/POST `/api/site/{id}/accounts` | 3067/3076 | 站点账号读写 | `{accounts:[{name,access_token,user_id}]}` | — | ✅ |
+| GET/POST `/api/site/{id}/accounts` | 3067/3076 | 站点账号读写 | `{accounts:[{name,access_token,user_id,checkin_time?}]}` | — | ✅ |
 | POST `/api/site/{id}/query` | 3090 | 并发查余额 `?names=`（逗号分隔，只查指定账号） | — | `{success,results,summary}` | ✅ |
 | POST `/api/site/{id}/checkin/start` | 3120 | 服务端一键签到 | — | `{success,message,status}` | ✅ |
 | GET `/api/site/{id}/turnstile` | 3141 | Turnstile 探测（5 分钟缓存） | — | `{success,turnstile{enabled,site_key,probed}}` | ✅ |

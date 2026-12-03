@@ -1,6 +1,7 @@
 """AnyRouter uses NewAPI's built-in check-in route and scoped dashboard PATs."""
 
 import asyncio
+from datetime import datetime
 
 import balance_server as bs
 from server import cookies
@@ -82,9 +83,40 @@ def test_anyrouter_daily_state_machine_includes_cookie_and_token_accounts(monkey
 	monkeypatch.setattr(cookies, 'sign_in_with_token', fake_sign_in_with_token)
 	monkeypatch.setattr(cookies, 'save_anyrouter_checkin_state', lambda: None)
 
-	asyncio.run(cookies.run_anyrouter_checkin(trigger='auto'))
+	asyncio.run(cookies.run_anyrouter_checkin(trigger='manual'))
 
 	assert state['total'] == 2
 	assert state['running'] is False
 	assert state['signed'] == 2 and state['already'] == 0 and state['failed'] == 0
 	assert {item['kind'] for item in state['accounts'].values()} == {'cookie', 'token'}
+
+
+def test_scheduler_selects_due_accounts_individually(monkeypatch):
+	today = '2026-12-02'
+	login_accounts = [
+		bs.LoginAccountItem(name='login-due', username='u1', password='p1', checkin_time='09:30'),
+		bs.LoginAccountItem(name='login-custom-due', username='u3', password='p3', checkin_time='09:45'),
+		bs.LoginAccountItem(name='login-later', username='u2', password='p2', checkin_time='18:00'),
+	]
+	token_due = bs.TokenAccountItem(name='token-due', access_token='t1', checkin_time='09:00')
+	token_later = bs.TokenAccountItem(name='token-later', access_token='t2', checkin_time='18:00')
+	cookie_due = cookies.AccountItem(name='cookie-due', cookies={'session': 's'}, api_user='7', checkin_time='09:15')
+	login_state = {'running': False, 'date': today, 'accounts': {'login-due': {'status': 'signed'}}}
+	anyrouter_state = {'running': False, 'date': today, 'accounts': {}}
+	starts = []
+	monkeypatch.setattr(bs, 'checkin_state', login_state)
+	monkeypatch.setattr(bs, 'anyrouter_checkin_state', anyrouter_state)
+	monkeypatch.setattr(bs, 'load_login_accounts', lambda: login_accounts)
+	monkeypatch.setattr(bs, 'anyrouter_checkin_entries', lambda: [
+		('token', token_due, 'token-due', 'token-due'),
+		('token', token_later, 'token-later', 'token-later'),
+		('cookie', cookie_due, 'cookie-due', 'cookie-due'),
+	])
+	monkeypatch.setitem(bs.checkin_settings, 'agentrouter_auto', True)
+	monkeypatch.setitem(bs.checkin_settings, 'anyrouter_auto', True)
+	monkeypatch.setattr(bs, 'start_login_checkin', lambda trigger, accounts=None: starts.append(('agentrouter', [a.name for a in accounts])))
+	monkeypatch.setattr(bs, 'start_anyrouter_checkin', lambda trigger, account_keys=None: starts.append(('anyrouter', account_keys)))
+
+	asyncio.run(bs.dispatch_scheduled_account_checkins(datetime(2026, 12, 2, 10)))
+
+	assert starts == [('agentrouter', ['login-custom-due']), ('anyrouter', ['token-due', 'cookie-due'])]

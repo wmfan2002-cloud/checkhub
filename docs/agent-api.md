@@ -309,6 +309,7 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 | `name` | string | 是 | 无 | 账号显示名 |
 | `cookies` | object | 是 | 无 | 通常包含session字段 |
 | `api_user` | string | 是 | 无 | 字符串形式的用户ID请求头值 |
+| `checkin_time` | string | 否 | 空字符串 | 账号自动签到时间 `HH:MM`（北京时间）；留空使用默认值 |
 
 ### 模型：AccountUpdateRequest
 
@@ -443,6 +444,7 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 | `name` | string | 是 | 无 | 账号显示名 |
 | `access_token` | string | 按来源 | 空字符串 | AnyRouter Token 账号必填；NewAPI `nap_` 个人访问令牌也可直接用于内置签到 |
 | `user_id` | string | 否 | 空字符串 | 传统 AnyRouter API key 需用户ID；NewAPI `nap_` 个人访问令牌由站点绑定用户，可省略 |
+| `checkin_time` | string | 否 | 空字符串 | 账号自动签到时间 `HH:MM`（北京时间）；留空使用 00:00 |
 
 ### 模型：TokenQueryRequest
 
@@ -502,6 +504,7 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 | `auth_mode` | string | 否 | 自动推断 | token（网页登录 Token，不尝试切换认证）、personal_token（New API nap_个人访问令牌）、cookie（refresh_token 保存 Cookie/SID）、password（账号密码重新登录）；旧账号未指定时按可用凭据兼容处理 |
 | `username` | string | 否 |  | Sub2API/ChatflowsAI登录邮箱；New API 自定义账号密码模式用户名 |
 | `password` | string | 否 |  | Sub2API/ChatflowsAI或New API自定义密码登录的恢复密码 |
+| `checkin_time` | string | 否 | 空字符串 | 账号自动签到时间 `HH:MM`（北京时间）；留空使用站点 `checkin_hour` |
 
 ### 模型：LoginAccountItem
 
@@ -510,6 +513,7 @@ agent 获取完整schema推荐用带管理员认证的 `GET /api/admin/schema`�
 | `name` | string | 是 | 无 | 账号显示名 |
 | `username` | string | 是 | 无 | 对应登录场景的用户名 |
 | `password` | string | 是 | 无 | 对应登录场景的密码 |
+| `checkin_time` | string | 否 | 空字符串 | 账号自动签到时间 `HH:MM`（北京时间）；留空使用 00:00 |
 
 ## 78个业务 action 的参数、结果与完整示例
 

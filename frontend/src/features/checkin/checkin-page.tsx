@@ -63,12 +63,16 @@ export function CheckinPage() {
   const cookieStatusQ = useQuery({
     queryKey: ["checkin", "cookie-status"],
     queryFn: getAnyrouterCheckinStatus,
-    refetchInterval: (query) => (query.state.data?.status.running ? 3000 : false),
+    refetchInterval: (query) => query.state.data?.status.running
+      ? 3000
+      : settingsQ.data?.settings.anyrouter_auto ? 15000 : false,
   });
   const loginStatusQ = useQuery({
     queryKey: checkinKeys.loginStatus,
     queryFn: getLoginCheckinStatus,
-    refetchInterval: (query) => (query.state.data?.status.running ? 5000 : false),
+    refetchInterval: (query) => query.state.data?.status.running
+      ? 5000
+      : settingsQ.data?.settings.agentrouter_auto ? 15000 : false,
   });
   const tokenAccountsQ = useQuery({ queryKey: checkinKeys.tokenAccounts, queryFn: listTokenAccounts });
   const loginAccountsQ = useQuery({ queryKey: checkinKeys.loginAccounts, queryFn: listLoginAccounts });
@@ -90,7 +94,11 @@ export function CheckinPage() {
       return Object.fromEntries(entries);
     },
     enabled: sitesQ.isSuccess && sites.length > 0,
-    refetchInterval: (query) => (sites.some((s) => (query.state.data as Record<string, { running: boolean }> | undefined)?.[s.id]?.running) ? 5000 : false),
+    refetchInterval: (query) => {
+      const states = query.state.data as Record<string, { running: boolean }> | undefined;
+      if (sites.some((site) => states?.[site.id]?.running)) return 5000;
+      return sites.some((site) => settingsQ.data?.settings[`${site.id}_auto`]) ? 15000 : false;
+    },
   });
 
   const settings = settingsQ.data?.settings;
@@ -425,7 +433,7 @@ export function CheckinPage() {
             <AutoCheckinRow
               checked={Boolean(settings.anyrouter_auto)}
               onCheckedChange={(next) => void toggleSetting({ anyrouter_auto: next }, next ? "已开启自动签到" : "已关闭自动签到")}
-              hint="每天 0 点并发签到 Cookie 和 Token 账号"
+              hint="按各账号设置的北京时间执行（默认 00:00）；相同时间会自动错开分批"
             />
           ) : null}
           {progressBar(cookieState)}
@@ -496,7 +504,7 @@ export function CheckinPage() {
               <AutoCheckinRow
                 checked={Boolean(settings.agentrouter_auto)}
                 onCheckedChange={(next) => void toggleSetting({ agentrouter_auto: next }, next ? "已开启自动签到" : "已关闭自动签到")}
-                hint="每天 0 点按缓慢模式自动签到"
+                hint="按各账号设置的北京时间启动；账号之间继续按缓慢模式间隔签到"
               />
               <div className="apple-proof-tile flex flex-wrap items-center gap-2.5 p-4">
                 <span className="text-xs text-muted-foreground">缓慢模式账号间隔（分钟，1~1440）</span>
@@ -545,6 +553,8 @@ export function CheckinPage() {
           const state = siteStatusesQ.data?.[site.id];
           const count = siteAccountsQ.data?.[site.id]?.length ?? 0;
           const st = countStats(state?.accounts);
+          const defaultCheckinHour = site.checkin_hour ?? (site.type === "chatflows" ? 12 : 0);
+          const defaultCheckinTime = `${String(defaultCheckinHour).padStart(2, "0")}:00`;
           return (
             <CheckinCard
               key={site.id}
@@ -565,19 +575,19 @@ export function CheckinPage() {
             >
               {settings ? (
                 <AutoCheckinRow
-                  hour={site.checkin_hour ?? (site.type === "chatflows" ? 12 : 0)}
+                  hour={defaultCheckinHour}
                   checked={Boolean(settings[`${site.id}_auto`])}
                   onCheckedChange={(next) => void toggleSetting({ [`${site.id}_auto`]: next }, next ? `已开启 ${site.label} 自动签到` : `已关闭 ${site.label} 自动签到`)}
                   hint={
                     isFreeggSite(site)
-                      ? `每天北京时间 ${site.checkin_hour ?? 0} 点访问 /profile；余额增长才确认签到成功，无需打码平台，网页登录 Cookie 自动续期`
+                      ? `按账号设置的北京时间访问 /profile（默认 ${defaultCheckinTime}）；余额增长才确认签到成功，无需打码平台，网页登录 Cookie 自动续期，相同时间自动错开分批`
                       : site.type === "chatflows"
-                      ? `每天北京时间 ${site.checkin_hour ?? 12} 点后核对本轮状态并签到；网页登录 Token 可自动续期`
+                      ? `按账号设置的北京时间签到（默认 ${defaultCheckinTime}）；网页登录 Token 可自动续期，相同时间自动错开分批`
                       : site.type === "sub2api"
-                      ? `每天北京时间 ${site.checkin_hour ?? 0} 点自动核对并签到，登录 Token 可自动续期；需要验证时使用已配置的打码平台`
+                      ? `按账号设置的北京时间签到（默认 ${defaultCheckinTime}）；登录 Token 可自动续期，需要验证时使用已配置的打码平台，相同时间自动错开分批`
                       : solverQ.data?.solver.configured
-                      ? "每天 0 点服务器端签到；Turnstile 站点自动打码过验"
-                      : "每天 0 点服务器端签到；开启 Turnstile 的站点需配置打码平台（设置页）或手动浏览器签到"
+                      ? `按账号设置的北京时间签到（默认 ${defaultCheckinTime}）；Turnstile 站点自动打码过验，相同时间自动错开分批`
+                      : `按账号设置的北京时间签到（默认 ${defaultCheckinTime}）；开启 Turnstile 的站点需配置打码平台（设置页）或手动浏览器签到，相同时间自动错开分批`
                   }
                 />
               ) : null}

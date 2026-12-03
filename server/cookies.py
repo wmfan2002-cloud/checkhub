@@ -17,6 +17,7 @@ from datetime import datetime
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from server.checkin_schedule import CHECKIN_TZ, account_checkin_due, staggered_gather
 from server.config import USER_AGENT
 
 cookies_router = APIRouter()
@@ -39,6 +40,7 @@ class AccountItem(BaseModel):
 	name: str
 	cookies: dict
 	api_user: str
+	checkin_time: str = ''
 
 class QueryRequest(BaseModel):
 	accounts: list[AccountItem]
@@ -49,6 +51,7 @@ class TokenAccountItem(BaseModel):
 	name: str
 	access_token: str
 	user_id: str = ''
+	checkin_time: str = ''
 
 
 class TokenQueryRequest(BaseModel):
@@ -547,31 +550,39 @@ def anyrouter_checkin_entries():
 	return entries
 
 
-async def run_anyrouter_checkin(trigger: str = 'manual'):
-	"""并发执行 AnyRouter cookie 与 Bearer Token 账号的内置签到。"""
+async def run_anyrouter_checkin(trigger: str = 'manual', account_keys: list[str] | None = None):
+	"""签到 AnyRouter Cookie/Bearer 账号；自动模式支持按账号分批执行。"""
 	import balance_server as bs
 
-	entries = anyrouter_checkin_entries()
+	all_entries = anyrouter_checkin_entries()
+	selected = set(account_keys) if account_keys is not None else None
+	entries = [item for item in all_entries if selected is None or item[2] in selected]
+	if not entries:
+		return
 	cookie_count = sum(1 for kind, *_ in entries if kind == 'cookie')
 	token_count = len(entries) - cookie_count
 
 	st = bs.anyrouter_checkin_state
-	today = datetime.now().strftime('%Y-%m-%d')
+	today = datetime.now(CHECKIN_TZ).strftime('%Y-%m-%d')
+	keep_today = trigger == 'auto' and st.get('date') == today
+	previous = st.get('accounts') or {} if keep_today else {}
 	st['running'] = True
 	st['date'] = today
 	st['trigger'] = trigger
-	st['started_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+	st['started_at'] = st.get('started_at') if keep_today else None
+	st['started_at'] = st['started_at'] or datetime.now(CHECKIN_TZ).strftime('%Y-%m-%d %H:%M:%S')
 	st['finished_at'] = None
-	st['total'] = len(entries)
-	st['signed'] = 0
-	st['already'] = 0
-	st['failed'] = 0
+	st['total'] = len(all_entries)
+	st['signed'] = sum(1 for v in previous.values() if v.get('status') == 'signed')
+	st['already'] = sum(1 for v in previous.values() if v.get('status') == 'already')
+	st['failed'] = sum(1 for v in previous.values() if v.get('status') == 'failed')
 	st['accounts'] = {
-		key: {'name': display_name, 'kind': kind, 'status': 'pending', 'message': '等待签到', 'time': None}
-		for kind, _, key, display_name in entries
+		key: previous.get(key) or {'name': display_name, 'kind': kind, 'status': 'pending', 'message': '等待签到', 'time': None}
+		for kind, _, key, display_name in all_entries
 	}
-	st['logs'] = []
-	add_anyrouter_checkin_log(f'开始签到（{trigger}），共 {len(entries)} 个账号（Cookie {cookie_count} · Token {token_count}）')
+	if not keep_today:
+		st['logs'] = []
+	add_anyrouter_checkin_log(f'开始签到（{trigger}），本批 {len(entries)} 个账号（Cookie {cookie_count} · Token {token_count}）')
 	save_anyrouter_checkin_state()
 
 	def _finish():
@@ -592,8 +603,9 @@ async def run_anyrouter_checkin(trigger: str = 'manual'):
 
 	waf_cookies = await bs._get_waf_cookies_if_needed()
 	if not waf_cookies:
-		ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-		for key, info in st['accounts'].items():
+		ts = datetime.now(CHECKIN_TZ).strftime('%Y-%m-%d %H:%M:%S')
+		for _, _, key, _ in entries:
+			info = st['accounts'][key]
 			st['accounts'][key] = {**info, 'status': 'failed', 'message': 'WAF cookies 获取失败', 'time': ts}
 		add_anyrouter_checkin_log('WAF cookies 获取失败，签到中止')
 		_finish()
@@ -616,17 +628,23 @@ async def run_anyrouter_checkin(trigger: str = 'manual'):
 			add_anyrouter_checkin_log(f'{info["name"]}: {st["accounts"][key]["message"]}')
 			save_anyrouter_checkin_state()
 
-	await asyncio.gather(*[_one(kind, account, key) for kind, account, key, _ in entries])
+	work = [(kind, account, key) for kind, account, key, _ in entries]
+	await staggered_gather(
+		work,
+		lambda item: _one(*item),
+		enabled=trigger == 'auto',
+		seed='anyrouter',
+	)
 	_finish()
 
 
-def start_anyrouter_checkin(trigger: str = 'manual') -> bool:
+def start_anyrouter_checkin(trigger: str = 'manual', account_keys: list[str] | None = None) -> bool:
 	"""启动签到任务，若已在运行则返回 False"""
 	import balance_server as bs
 
 	if bs.anyrouter_checkin_state['running']:
 		return False
-	bs.anyrouter_checkin_state['task'] = asyncio.create_task(run_anyrouter_checkin(trigger))
+	bs.anyrouter_checkin_state['task'] = asyncio.create_task(run_anyrouter_checkin(trigger, account_keys))
 	return True
 
 

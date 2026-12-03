@@ -58,6 +58,8 @@ interface AccountRow {
   kindLabel: string;
   name: string;
   identifier: string;
+  checkinTime: string;
+  customCheckinTime: boolean;
   tokenMask?: string;
   cookieExpiry?: { level: CookieExpiryLevel; label: string } | null;
 }
@@ -75,6 +77,7 @@ interface FormState {
   kind: Kind;
   siteId: string;
   name: string;
+  checkinTime: string;
   accessToken: string;
   refreshToken: string;
   userId: string;
@@ -89,6 +92,7 @@ const emptyForm: FormState = {
   kind: "token",
   siteId: "",
   name: "",
+  checkinTime: "",
   accessToken: "",
   refreshToken: "",
   userId: "",
@@ -158,6 +162,8 @@ export function AccountsPage() {
         kindLabel: "Cookie",
         name: a.name,
         identifier: a.api_user,
+        checkinTime: a.checkin_time || "00:00",
+        customCheckinTime: Boolean(a.checkin_time),
         cookieExpiry: cookieExpiryInfo(a.cookies?.session),
       }),
     );
@@ -170,6 +176,8 @@ export function AccountsPage() {
         kindLabel: a.access_token.startsWith("nap_") ? "个人访问令牌" : "Token",
         name: a.name,
         identifier: a.user_id,
+        checkinTime: a.checkin_time || "00:00",
+        customCheckinTime: Boolean(a.checkin_time),
         tokenMask: maskToken(a.access_token),
       }),
     );
@@ -182,6 +190,8 @@ export function AccountsPage() {
         kindLabel: "Login",
         name: a.name,
         identifier: a.username,
+        checkinTime: a.checkin_time || "00:00",
+        customCheckinTime: Boolean(a.checkin_time),
       }),
     );
     for (const s of sites) {
@@ -202,6 +212,8 @@ export function AccountsPage() {
                   : s.label,
           name: a.name,
           identifier: a.user_id || a.username || a.name,
+          checkinTime: a.checkin_time || `${String(s.checkin_hour ?? 0).padStart(2, "0")}:00`,
+          customCheckinTime: Boolean(a.checkin_time),
           tokenMask: maskToken(a.access_token),
         });
       }
@@ -525,6 +537,7 @@ export function AccountsPage() {
     };
     const siteAccount: SiteAccount = {
       name: form.name,
+      ...(form.checkinTime ? { checkin_time: form.checkinTime } : {}),
       access_token: form.accessToken,
       user_id: form.userId,
       ...(usesWebLogin(selectedSite) && form.refreshToken ? { refresh_token: form.refreshToken } : {}),
@@ -542,18 +555,18 @@ export function AccountsPage() {
         case "token": {
           const existing = buckets.token[editingRef.index];
           if (!existing) return toast.error("账号列表已变化，请刷新后重试");
-          next.token[editingRef.index] = { ...existing, name: form.name, access_token: form.accessToken, user_id: form.userId };
+          next.token[editingRef.index] = { ...existing, name: form.name, access_token: form.accessToken, user_id: form.userId, ...(form.checkinTime ? { checkin_time: form.checkinTime } : { checkin_time: undefined }) };
           break;
         }
         case "cookie": {
           const existing = buckets.cookie[editingRef.index];
           if (!existing) return toast.error("账号列表已变化，请刷新后重试");
-          next.cookie[editingRef.index] = { ...existing, name: form.name, cookies: { ...existing.cookies, session: form.session }, api_user: form.apiUser };
+          next.cookie[editingRef.index] = { ...existing, name: form.name, cookies: { ...existing.cookies, session: form.session }, api_user: form.apiUser, ...(form.checkinTime ? { checkin_time: form.checkinTime } : { checkin_time: undefined }) };
           break;
         }
         case "login": {
           if (!buckets.login[editingRef.index]) return toast.error("账号列表已变化，请刷新后重试");
-          next.login[editingRef.index] = { name: form.name, username: form.username, password: form.password };
+          next.login[editingRef.index] = { name: form.name, username: form.username, password: form.password, ...(form.checkinTime ? { checkin_time: form.checkinTime } : {}) };
           break;
         }
         case "site": {
@@ -564,9 +577,9 @@ export function AccountsPage() {
       }
     } else {
       switch (form.kind) {
-        case "token": next.token.push({ name: form.name, access_token: form.accessToken, user_id: form.userId, provider: "anyrouter" }); break;
-        case "cookie": next.cookie.push({ name: form.name, cookies: { session: form.session }, api_user: form.apiUser }); break;
-        case "login": next.login.push({ name: form.name, username: form.username, password: form.password }); break;
+        case "token": next.token.push({ name: form.name, access_token: form.accessToken, user_id: form.userId, provider: "anyrouter", ...(form.checkinTime ? { checkin_time: form.checkinTime } : {}) }); break;
+        case "cookie": next.cookie.push({ name: form.name, cookies: { session: form.session }, api_user: form.apiUser, ...(form.checkinTime ? { checkin_time: form.checkinTime } : {}) }); break;
+        case "login": next.login.push({ name: form.name, username: form.username, password: form.password, ...(form.checkinTime ? { checkin_time: form.checkinTime } : {}) }); break;
         case "site": (next.site[form.siteId] ??= []).push(siteAccount); break;
       }
     }
@@ -590,20 +603,20 @@ export function AccountsPage() {
     if (ref.type === "token") {
       const account = buckets.token[ref.index];
       if (!account) return toast.error("账号列表已变化，请刷新后重试");
-      nextForm = { ...emptyForm, kind: "token", name: account.name, accessToken: account.access_token, userId: account.user_id };
+      nextForm = { ...emptyForm, kind: "token", name: account.name, checkinTime: account.checkin_time ?? "", accessToken: account.access_token, userId: account.user_id };
     } else if (ref.type === "cookie") {
       const account = buckets.cookie[ref.index];
       if (!account) return toast.error("账号列表已变化，请刷新后重试");
-      nextForm = { ...emptyForm, kind: "cookie", name: account.name, session: account.cookies?.session ?? "", apiUser: account.api_user };
+      nextForm = { ...emptyForm, kind: "cookie", name: account.name, checkinTime: account.checkin_time ?? "", session: account.cookies?.session ?? "", apiUser: account.api_user };
     } else if (ref.type === "login") {
       const account = buckets.login[ref.index];
       if (!account) return toast.error("账号列表已变化，请刷新后重试");
-      nextForm = { ...emptyForm, kind: "login", name: account.name, username: account.username, password: account.password };
+      nextForm = { ...emptyForm, kind: "login", name: account.name, checkinTime: account.checkin_time ?? "", username: account.username, password: account.password };
     } else {
       const account = buckets.site[ref.siteId]?.[ref.index];
       if (!account) return toast.error("账号列表已变化，请刷新后重试");
       nextForm = {
-        ...emptyForm, kind: "site", siteId: ref.siteId, name: account.name,
+        ...emptyForm, kind: "site", siteId: ref.siteId, name: account.name, checkinTime: account.checkin_time ?? "",
         accessToken: account.access_token, refreshToken: account.refresh_token ?? "", userId: account.user_id,
         username: account.username ?? "", password: account.password ?? "",
         authMode: account.auth_mode === "personal_token" || account.access_token.startsWith("nap_")
@@ -677,6 +690,7 @@ export function AccountsPage() {
   const siteAuthModeForm = form?.kind === "site" && formSite?.type === "newapi";
   const tokenLoginForm = Boolean(siteAuthModeForm && (form?.authMode === "token" || form?.authMode === "personal_token"));
   const passwordLoginForm = Boolean(siteAuthModeForm && form?.authMode === "password");
+  const formDefaultCheckinTime = `${String(formSite?.checkin_hour ?? 0).padStart(2, "0")}:00`;
   const providerValue = form
     ? form.kind === "token" || form.kind === "cookie"
       ? "anyrouter"
@@ -917,6 +931,7 @@ export function AccountsPage() {
                       <TableCell>
                         <div className="text-xs font-medium">{row.name}</div>
                         <div className="font-data text-[11px] text-muted-foreground">{row.identifier}</div>
+                        <div className="font-data text-[10px] text-muted-foreground">签到 {row.checkinTime}{row.customCheckinTime ? " · 自定义" : " · 默认"}</div>
                         {row.tokenMask ? <div className="font-data text-[11px] text-muted-foreground">{row.tokenMask}</div> : null}
                       </TableCell>
                       <TableCell>
@@ -1051,6 +1066,27 @@ export function AccountsPage() {
             <div className="space-y-1.5">
               <Label htmlFor="acc-name">账号名称</Label>
               <Input id="acc-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="text-xs" required />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="acc-checkin-time">每日自动签到时间（北京时间）</Label>
+                {form.checkinTime ? (
+                  <button type="button" className="text-[11px] text-muted-foreground underline underline-offset-2" onClick={() => setForm({ ...form, checkinTime: "" })}>
+                    使用默认 {formDefaultCheckinTime}
+                  </button>
+                ) : null}
+              </div>
+              <Input
+                id="acc-checkin-time"
+                type="time"
+                value={form.checkinTime || formDefaultCheckinTime}
+                onChange={(e) => setForm({ ...form, checkinTime: e.target.value })}
+                className="font-data text-xs"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                {form.checkinTime ? "使用此账号单独时间；相同时间的账号会自动错开分批执行。" : `沿用当前默认时间 ${formDefaultCheckinTime}；相同时间的账号会自动错开分批执行。`}
+              </p>
             </div>
 
             {siteAuthModeForm ? (
