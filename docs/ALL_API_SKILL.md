@@ -79,7 +79,7 @@ curl -fsS -A 'Mozilla/5.0' \
 
 ## 账号与站点要点
 
-常用站点 ID：`mengmaai`、`runtk`、`linxi`、`gogogo`、`100xlabs`、`chatflows`、`superapi`、`freegg`。运行时以 `sites.list` 为准。
+常用站点 ID：`mengmaai`、`runtk`（`https://runtk.pro`）、`linxi`、`gogogo`、`100xlabs`、`chatflows`、`superapi`、`freegg`。运行时以 `sites.list` 为准。
 
 `sites.probe` 对 New API 会组合检查公开 `/api/status` 和同源前端脚本，以发现密码登录开关、JWT 长期续期路由以及 Cookie/会话头凭据。`info.auth_capabilities` 附证据来源；静态发现不等于账号级认证验证。短期 `access_token` 是否可签到需通过该账号验证；没有检测到 refresh 协议时，过期后需要更新 Token，或在站点允许时用账号密码重登。
 
@@ -110,7 +110,7 @@ AnyRouter 新版签到使用 NewAPI 内置接口；可在 Token 账号中填写 
 - AnyRouter 与通用站点的自动签到按最多 5 个账号一批错开启动（账号间至少 5 秒，批次间 20 秒）；AgentRouter 保留其配置的账号间隔。重启或新增账号后只补执行当前周期内时间已到且尚未完成的账号。
 - Sub2API 签到按账号登录状态处理 Turnstile；缺少求解器时使用状态接口提供的浏览器流程。
 - MengMa AI 使用 Sub2API 登录/余额认证，签到为 `POST /api/v1/checkin/checkin`，盲盒为 `POST /api/v1/checkin/draw`。盲盒只消耗签到发放的机会，不扣余额；自动盲盒每分钟检查可用次数。超时请求保持待确认，不会重发无幂等键的抽奖请求。
-- RunToken（`runtk`）是缺少公开 `version` 字段的 New API 二开站；探测会按已核实的域名和状态结构识别。支持普通 New API API Key/访问令牌及账号密码，刷新会话使用 `X-Auth-Session`；站点自动签到默认关闭。
+- RunToken（`runtk`）是缺少公开 `version` 字段的 New API 二开站；探测会按已核实的域名和状态结构识别。支持普通 New API API Key/访问令牌及账号密码，刷新会话使用 `X-Auth-Session`。站点公告警告批量脚本签到可能导致封禁，因此自动签到默认关闭。
 - 轻享AI (`gogogo`) 使用与林夕相同的 Sub2API 邮箱密码登录、refresh token 续期与每日签到流程；该站未接入抽奖。
 - FreeGG 当前适配进入 `/profile` 前后对比余额：余额上升才判成功，未变化时再查月度状态确认是否已签；不发送签到 POST，也不预求 Turnstile。状态和余额均不能确认时保留失败/未确认。该站当前设置接口曾返回 `Check-in feature is not enabled`，下一轮自动任务会再次验证。
 - 自动抽奖采用已配置的赠券优先、免费额度其次策略。启动前后查 `lottery.status`；`uncertain` 请求先查上游 history，不要直接换新请求标识。
