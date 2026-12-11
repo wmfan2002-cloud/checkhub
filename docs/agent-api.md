@@ -76,9 +76,12 @@ curl -A 'Mozilla/5.0' \
 | ChatflowsAI | access_token/refresh_token；可填username/password作refresh失效后的恢复登录 | chatflows |
 | SuperAPI | name/access_token可留空，refresh_token填new_api_refresh Cookie的值 | superapi |
 | FreeGG | name/access_token可留空，refresh_token填new_api_refresh Cookie的值 | freegg |
+| RunToken（焕新版） | New API API Key 需填写 user_id；支持 `/api/user/login` + `X-Auth-Session` SID续期 | runtk |
 
-常用站点：`linxi` = `https://k40.shengqainbang.cn`；`100xlabs` = `https://sub.100xlabs.space`；`chatflows` = `https://ai.chatflowsai.com`；`superapi` = `https://superapi.buzz`；`freegg` = `https://freegg.app`。
+常用站点：`runtk` = `https://runtk.pro`；`linxi` = `https://k40.shengqainbang.cn`；`100xlabs` = `https://sub.100xlabs.space`；`chatflows` = `https://ai.chatflowsai.com`；`superapi` = `https://superapi.buzz`；`freegg` = `https://freegg.app`。
 实际注册项以 `sites.list` 为准。Sub2API 的 access_token 取目标站浏览器存储 `auth_token`；刷新凭据取 `refresh_token`。账号密码可在账号管理 Web 表格每一行的编辑按钮中修改；refresh token 被拒后，系统会尝试 `/api/v1/auth/login` 并保存轮换后的 token。
+
+RunToken 的 `/api/status` 有效但不返回 `version`，探测按已核实的域名识别。该站公告明确表示会调查并封禁脚本批量签到账号，因此 `runtk` 的自动签到默认关闭；手动签到仍可用，打开自动签到前请先确认站点当前规则。
 
 余额口径：`quota` 是剩余余额，`used` 是累计API已用量；余额直接使用 quota。
 今日API用量是 `max(used-used0,0)`。Sub2API 总余额为付费余额+免费余额，抽奖live状态中可分别读取 balance/free_balance。

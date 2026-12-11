@@ -192,6 +192,7 @@ export function SitesPage() {
           <span className="text-xs text-muted-foreground">快速填入</span>
           {[
             { id: "mengmaai", label: "MengMa AI", domain: "https://mengmaai.pro", type: "sub2api" as const },
+            { id: "runtk", label: "RunToken（焕新版）", domain: "https://runtk.pro", type: "newapi" as const },
             { id: "linxi", label: "林夕公益站", domain: "https://k40.shengqainbang.cn", type: "sub2api" as const },
             { id: "100xlabs", label: "100x Labs", domain: "https://sub.100xlabs.space", type: "sub2api" as const },
             { id: "chatflows", label: "ChatflowsAI", domain: "https://ai.chatflowsai.com", type: "chatflows" as const },

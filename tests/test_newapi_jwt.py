@@ -80,6 +80,34 @@ def test_superapi_defaults_change_only_its_authentication_and_fingerprint(site, 
 	assert 'new-api-user' in bs._newapi_headers(ordinary, account)
 
 
+def test_runtk_defaults_enable_newapi_key_login_and_sid_refresh():
+	runtk = bs.NewapiSite(id='runtk', label='RunToken', domain='https://runtk.pro')
+	assert runtk.type == 'newapi'
+	assert runtk.api_user_key == 'new-api-user'
+	assert runtk.auto_checkin is False
+	assert runtk.auth_login_path == '/api/user/login'
+	assert runtk.auth_refresh_path == '/api/user/auth/refresh'
+	assert runtk.auth_refresh_header == 'X-Auth-Session'
+	assert newapi_jwt.is_runtk(runtk)
+
+
+def test_runtk_newapi_key_uses_standard_checkin_route_and_user_header(upstream):
+	routes, calls = upstream
+	runtk = bs.NewapiSite(id='runtk', label='RunToken（焕新版）', domain='https://runtk.pro')
+	account = bs.NewapiAccountItem(name='demo', access_token='sk-test-token', user_id='42')
+	routes[('GET', runtk.sign_in_path)] = Response({'enabled': True, 'stats': {'checked_in_today': False}})
+	routes[('POST', runtk.sign_in_path)] = Response({'quota_awarded': 10000})
+
+	out = asyncio.run(bs.sign_in_newapi(runtk, account))
+
+	assert out['success'] and not out['already_signed']
+	assert [(c['method'], c['path']) for c in calls] == [
+		('GET', '/api/user/checkin'), ('POST', '/api/user/checkin'),
+	]
+	assert calls[-1]['headers']['Authorization'] == 'Bearer sk-test-token'
+	assert calls[-1]['headers']['new-api-user'] == '42'
+
+
 def test_freegg_defaults_to_cookie_refresh_without_auto_checkin():
 	site = bs.NewapiSite(id='freegg', label='FreeGG', domain='https://freegg.app')
 	assert site.request_impersonate == 'chrome' and site.api_user_key == ''
@@ -513,3 +541,37 @@ def test_probe_reports_checkin_and_cookie_configuration(site, upstream, monkeypa
 	out = asyncio.run(bs.probe_site({'domain': site.domain}))
 	assert out['success'] and out['info']['checkin_enabled'] and not out['info']['turnstile_check']
 	assert out['info']['auth_refresh_cookie'] == 'new_api_refresh' and profiles == ['chrome']
+
+
+def test_probe_recognizes_runtk_fork_without_public_version(upstream, monkeypatch):
+	routes, _ = upstream
+	routes[('GET', '/api/status')] = Response({
+		'system_name': 'RunToken（焕新版）', 'quota_per_unit': 500000,
+		'checkin_enabled': True, 'turnstile_check': False, 'password_login_enabled': True,
+	})
+
+	async def protection(*_args, **_kwargs):
+		return {}
+
+	async def auth(*_args, **_kwargs):
+		return {}
+
+	monkeypatch.setattr(bs, 'probe_page_protection', protection)
+	monkeypatch.setattr(bs, 'probe_auth_frontend', auth)
+	out = asyncio.run(bs.probe_site({'domain': 'https://runtk.pro'}))
+
+	assert out['success'] and out['info']['type'] == 'newapi'
+	assert out['info']['system_name'] == 'RunToken（焕新版）'
+	assert out['info']['version'] == '未公开版本 · New API 二开'
+	assert out['info']['checkin_enabled'] and not out['info']['turnstile_check']
+	assert out['info']['auth_login_path'] == '/api/user/login'
+	assert out['info']['auth_refresh_path'] == '/api/user/auth/refresh'
+	assert out['info']['auth_refresh_header'] == 'X-Auth-Session'
+	assert out['info']['auth_capabilities']['password_login']['enabled']
+
+
+def test_probe_does_not_accept_missing_version_for_unknown_newapi_forks(upstream):
+	routes, _ = upstream
+	routes[('GET', '/api/status')] = Response({'system_name': 'Unknown Fork'})
+	out = asyncio.run(bs.probe_site({'domain': 'https://unknown.example'}))
+	assert not out['success'] and 'version' in out['error']

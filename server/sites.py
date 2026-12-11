@@ -108,6 +108,8 @@ class NewapiSite(BaseModel):
 				return {**newapi_jwt.SUPERAPI_DEFAULTS, **data}
 			if host in ('freegg.app', 'www.freegg.app'):
 				return {**newapi_jwt.FREEGG_DEFAULTS, **data}
+			if host in ('runtk.pro', 'www.runtk.pro'):
+				return {**newapi_jwt.RUNTK_DEFAULTS, **data}
 		return data
 
 	def accounts_path(self) -> Path:
@@ -1048,11 +1050,16 @@ async def probe_site(req: dict):
 		data = (resp.json() or {}).get('data', {}) or {}
 	except Exception:
 		return {'success': False, 'error': '返回的不是 JSON，可能不是 new-api 站点'}
-	if not data.get('version'):
+	runtk_fork = newapi_jwt.is_runtk(probe)
+	if not data.get('version') and not runtk_fork:
 		return {'success': False, 'error': '未识别为 new-api 站点（/api/status 里没有 version）'}
 	page = await bs.probe_page_protection(domain, impersonate=probe.request_impersonate) if probe.request_impersonate != 'chrome131' else await bs.probe_page_protection(domain)
 	frontend_auth = await bs.probe_auth_frontend(domain, probe.request_impersonate)
 	password_flag = data.get('password_login_enabled', data.get('PasswordLoginEnabled'))
+	if runtk_fork:
+		probe.auth_login_path = probe.auth_login_path or newapi_jwt.RUNTK_DEFAULTS['auth_login_path']
+		probe.auth_refresh_path = probe.auth_refresh_path or newapi_jwt.RUNTK_DEFAULTS['auth_refresh_path']
+		probe.auth_refresh_header = probe.auth_refresh_header or newapi_jwt.RUNTK_DEFAULTS['auth_refresh_header']
 	if isinstance(password_flag, bool) and password_flag and not newapi_jwt.is_freegg(probe):
 		# PasswordLoginEnabled 来自站点公开 /api/status；是否有验证码、二次认证由账号登录结果决定。
 		probe.auth_login_path = probe.auth_login_path or '/api/user/login'
@@ -1078,7 +1085,7 @@ async def probe_site(req: dict):
 		'success': True,
 		'info': {
 			'type': 'newapi',
-			'version': data.get('version'),
+			'version': data.get('version') or ('未公开版本 · New API 二开' if runtk_fork else ''),
 			'system_name': data.get('system_name') or '',
 			'checkin_enabled': bool(data.get('checkin_enabled')),
 			'turnstile_check': False if newapi_jwt.is_freegg(probe) else bool(data.get('turnstile_check')),

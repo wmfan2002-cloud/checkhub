@@ -22,11 +22,25 @@ FREEGG_DEFAULTS = {
 	'auto_checkin': True,
 }
 
+# RunToken is a New API fork that omits `version` from its otherwise compatible
+# /api/status response. Its frontend refresh flow uses the X-Auth-Session SID.
+RUNTK_DEFAULTS = {
+	'auto_checkin': False,
+	'auth_login_path': '/api/user/login',
+	'auth_refresh_path': '/api/user/auth/refresh',
+	'auth_refresh_header': 'X-Auth-Session',
+}
+
 _refresh_locks: dict[tuple[str, str, str, str], asyncio.Lock] = {}
 
 
 def is_freegg(site) -> bool:
 	return urlsplit(site.domain).hostname in ('freegg.app', 'www.freegg.app')
+
+
+def is_runtk(site_or_domain) -> bool:
+	domain = getattr(site_or_domain, 'domain', site_or_domain)
+	return urlsplit(str(domain or '')).hostname in ('runtk.pro', 'www.runtk.pro')
 
 
 def _saved_account(site, account):
